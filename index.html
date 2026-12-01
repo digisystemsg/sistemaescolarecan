@@ -1134,7 +1134,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-11-30-2330';
+const APP_VERSION = '2026-12-01-0600';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -1148,8 +1148,40 @@ async function revisarVersionNueva(){
     const txt = await r.text();
     const m = txt.match(/const APP_VERSION = '([^']+)'/);
     if(!m || m[1] === APP_VERSION) return;           // no se pudo leer o es la misma: no hace nada
-    mostrarAvisoVersion();
+    _versionNueva = m[1];
+    autoActualizar();
   }catch(e){}
+}
+/* Actualización automática: al detectar una versión nueva la plataforma se recarga sola, cuando no hay nada a medias
+   (cambios sin guardar, ventanas abiertas, escribiendo, mensaje navideño). Si no puede, deja el aviso con el botón. */
+let _versionNueva = null, _autoTimer = null;
+function _puedoActualizarYa(){
+  try{
+    if(typeof pendientes !== 'undefined' && pendientes && pendientes.length) return false;
+    if(document.getElementById('nm')) return false;
+    if(typeof currentUser !== 'undefined' && currentUser){
+      if(document.querySelector('.modal-bg')) return false;
+      const a = document.activeElement;
+      if(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return false;
+    }
+  }catch(e){}
+  return true;
+}
+function autoActualizar(){
+  if(!_versionNueva) return;
+  let ult = null; try{ ult = JSON.parse(sessionStorage.getItem('ecan_auto_upd')||'null'); }catch(e){}
+  /* si ya se intentó esta misma versión hace poco y sigue igual, no se repite (evita recargas en bucle): queda el aviso */
+  if(ult && ult.v === _versionNueva && Date.now() - ult.t < 180000){ mostrarAvisoVersion(); return; }
+  if(_puedoActualizarYa()){
+    try{ sessionStorage.setItem('ecan_auto_upd', JSON.stringify({v:_versionNueva, t:Date.now()})); }catch(e){}
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed; right:14px; bottom:14px; z-index:2147483600; background:#2E5C9A; color:#fff; padding:8px 14px; border-radius:20px; font-size:13px; box-shadow:0 2px 10px rgba(0,0,0,.25)';
+    d.textContent = 'Actualizando la plataforma…';
+    document.body.appendChild(d);
+    setTimeout(actualizarPlataforma, 1200);
+    return;
+  }
+  if(!_autoTimer) _autoTimer = setInterval(()=>{ if(_puedoActualizarYa()){ clearInterval(_autoTimer); _autoTimer = null; autoActualizar(); } }, 20000);
 }
 function mostrarAvisoVersion(){
   if(_avisoVersionMostrado || document.getElementById('aviso_version')) return;
@@ -1171,7 +1203,7 @@ async function actualizarPlataforma(){
 }
 window.addEventListener('load', ()=>{ setTimeout(revisarVersionNueva, 3000); });
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) setTimeout(revisarVersionNueva, 1500); });
-setInterval(revisarVersionNueva, 15*60*1000);
+setInterval(revisarVersionNueva, 5*60*1000);
 /* ---- Novedades: aviso de "se actualizó" y recorrido de lo nuevo ----
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
