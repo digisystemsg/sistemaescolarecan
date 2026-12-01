@@ -977,7 +977,8 @@
     abierto=true; mostrar(clave,u);
   }
   setInterval(revisar,700);
-  function mostrar(clave,u){
+  window.verMensajeNavidad=function(){ if(document.getElementById('nm')) return; var u=null; try{ u=currentUser; }catch(e){} mostrar('ecan_msg_prueba',u,true); };
+  function mostrar(clave,u,repetir){
   var nombre=''; try{ nombre=u?((typeof saludoNombre==='function')?saludoNombre(u.nombre):String(u.nombre||'')):'Querido equipo'; }catch(e){}
   function e(t){ return String(t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
 
@@ -1008,10 +1009,10 @@
   });
   function cerrar(){
     if(d._c) return; d._c=1;
-    try{ localStorage.setItem(clave,'1'); }catch(x){ try{ sessionStorage.setItem(clave,'1'); }catch(x2){} }
+    if(!repetir){ try{ localStorage.setItem(clave,'1'); }catch(x){ try{ sessionStorage.setItem(clave,'1'); }catch(x2){} } }
     bajar(a1); cual=null; sonar(a2);
-    try{ localStorage.setItem('ecan_nav_login_'+anio,'1'); }catch(x){}
-    try{ if(typeof doLogout==='function') doLogout(); }catch(x){}
+    if(!repetir){ try{ localStorage.setItem('ecan_nav_login_'+anio,'1'); }catch(x){} }
+    if(!repetir){ try{ if(typeof doLogout==='function') doLogout(); }catch(x){} }
     d.classList.add('nm-fuera'); window.removeEventListener('resize',ajustar);
     setTimeout(function(){ if(d.parentNode) d.parentNode.removeChild(d); },800);
   }
@@ -1136,7 +1137,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-01-0850';
+const APP_VERSION = '2026-12-01-0920';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -10243,6 +10244,7 @@ function renderPanel(){
   <div style="display:flex; gap:8px; flex-wrap:wrap; margin:-6px 0 16px;">
     ${!appYaInstalada()?`<button class="btn" onclick="instalarApp()">📲 Instalar app</button>`:''}
     <button class="btn" onclick="viewState.modalNotificaciones=true; render();">🔔 Notificaciones${totalNotificacionesDocente()>0?` (${totalNotificacionesDocente()>99?'99+':totalNotificacionesDocente()})`:''}</button>
+    ${puedeCambiarVista(currentUser) && !propEnVistaDocente(currentUser) ? `<button class="btn" onclick="verMensajeNavidad()">🎄 Ver mensaje navideño</button>` : ''}
   </div>
   ${renderAprobarBienvenidas()}
   ${renderControlPausa()}
