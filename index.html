@@ -1155,7 +1155,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-01-1330';
+const APP_VERSION = '2026-12-02-1150';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -1232,6 +1232,10 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
+  {v:'2026-12-02-1150', items:[
+    {t:'Descargar un período', x:'Ahora puedes descargar en Excel todo un período (P1, P2, P3 o P4): notas, asistencia y lo demás que corresponde a ese período. Cada docente baja lo de sus materias y grados.', panel:'panel', target:'#btn_desc_periodo', para:'todos'},
+    {t:'Recuperar información perdida', x:'Si se pierde información, en la misma ventana de "Descargar período" subes el Excel que descargaste y se vuelve a poner lo que falta, con la fecha en que se hizo originalmente, no la de hoy.', panel:'panel', target:'#btn_desc_periodo', para:'todos'}
+  ]},
   {v:'2026-11-02-1850', items:[
     {t:'Ver como docente', x:'En el Panel principal hay una tarjeta para ver, como lo ven los docentes, los términos y condiciones, el cambio de contraseña, un aviso y la pantalla de mantenimiento. Es solo una vista previa: no guarda nada.', panel:'panel', target:'#vp_card', para:'mantenimiento'},
     {t:'Contraseña propia', x:'Si tu contraseña era la que se entrega al inicio, al entrar te pedimos crear una propia, con mínimo 6 caracteres: números, mayúscula, minúscula y un carácter especial.', panel:'panel', target:'#mi_clave_card', para:'todos'},
@@ -10574,7 +10578,7 @@ function renderPanel(){
   <div style="display:flex; gap:8px; flex-wrap:wrap; margin:-6px 0 16px;">
     ${!appYaInstalada()?`<button class="btn" onclick="instalarApp()">📲 Instalar app</button>`:''}
     <button class="btn" onclick="viewState.modalNotificaciones=true; render();">🔔 Notificaciones${totalNotificacionesDocente()>0?` (${totalNotificacionesDocente()>99?'99+':totalNotificacionesDocente()})`:''}</button>
-    <button class="btn" onclick="abrirDescargaPeriodo()">📥 Descargar período</button>
+    <button class="btn" id="btn_desc_periodo" onclick="abrirDescargaPeriodo()">📥 Descargar período</button>
     ${puedeCambiarVista(currentUser) && !propEnVistaDocente(currentUser) ? `<button class="btn" onclick="verMensajeNavidad()">🎄 Ver mensaje navideño</button>` : ''}
   </div>
   ${renderAprobarBienvenidas()}
