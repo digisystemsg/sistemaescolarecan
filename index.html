@@ -1155,7 +1155,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-02-1150';
+const APP_VERSION = '2026-12-03-1100';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -1232,6 +1232,9 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
+  {v:'2026-12-03-1100', items:[
+    {t:'Notas de conducta: guardar y PDF', x:'En Notas de conducta ahora hay un botón "Guardar cambios" y otro "Descargar PDF". El PDF lleva el logo y el nombre del colegio, el grado y el período, y se llama, por ejemplo, "1° GRADO A NOTAS DE CONDUCTA P1". Quien coordina disciplina ya puede ver las notas de conducta de todos los grados.', panel:'reportes', prefs:{condTab:'notas'}, target:'#cond_btn_pdf', para:'todos'}
+  ]},
   {v:'2026-12-02-1150', items:[
     {t:'Descargar un período', x:'Ahora puedes descargar en Excel todo un período (P1, P2, P3 o P4): notas, asistencia y lo demás que corresponde a ese período. Cada docente baja lo de sus materias y grados.', panel:'panel', target:'#btn_desc_periodo', para:'todos'},
     {t:'Recuperar información perdida', x:'Si se pierde información, en la misma ventana de "Descargar período" subes el Excel que descargaste y se vuelve a poner lo que falta, con la fecha en que se hizo originalmente, no la de hoy.', panel:'panel', target:'#btn_desc_periodo', para:'todos'}
@@ -3685,6 +3688,7 @@ function nivelPanel(u, panelId){
   u = u || currentUser;
   if(!u) return 'no';
   if(isAdmin(u)) return 'editar';
+  if(panelId==='reportes' && u.coordinadorDisciplina) return u.soloLectura ? 'ver' : 'editartodo';   // disciplina ve todas las notas de conducta
   if(u.paneles && u.paneles[panelId]){
     const v = u.paneles[panelId];
     if(panelId === 'reportes'){
@@ -7591,8 +7595,11 @@ function renderNotasConducta(){
     ${(esAdm && base) ? `<div class="field"><label>Agregar docente a esta tabla</label>
       <select onchange="condAgregarDocente('${esc(grado)}', this.value)"><option value="">— Elegir —</option>
         ${docentesParaImportar(grado).filter(d=>!docs.some(x=>x.id===d.id)).map(d=>`<option value="${d.id}">${esc(nombreDocenteVista(d))}</option>`).join('')}</select></div>` : ''}
+    ${base ? `<button class="btn btn-primary" id="cond_btn_guardar" onclick="guardarCambiosManual()">💾 Guardar cambios</button>` : ''}
+    <button class="btn" id="cond_btn_pdf" onclick="descargarNotasConductaPDF('${esc(grado)}',${periodo})">📄 Descargar PDF</button>
     ${(esAdm && base && condExcelGrado(grado)) ? `<button class="btn" id="cond_btn_excel" onclick="viewState.condImpAbierto=true; render(); setTimeout(()=>{ const e=document.getElementById('cond_import'); if(e) e.scrollIntoView({behavior:'smooth', block:'center'}); }, 100);">⬆ Cargar notas del Excel (período I)</button>` : ''}
   </div>
+  ${(base && pendientes.length>0) ? `<div class="note" style="background:#fff7dc; border:1px solid #e0c36a; color:#7a5a00; font-weight:700;">⚠ Tienes cambios sin guardar</div>` : ''}
   <div class="period-tabs">
     ${[1,2,3,4].map(p=>`<div class="period-tab ${periodo==p?'active':''}" onclick="setPref('condPer', ${p})">Período ${p}</div>`).join('')}
   </div>
@@ -7634,6 +7641,51 @@ function renderNotasConducta(){
   ${esAdm && base ? renderImportarCondExcel(grado) : ''}`}`;
 }
 
+/* Descarga en PDF las notas de conducta del grado y período en pantalla: logo a la izquierda,
+   nombre del colegio, título y grado. Archivo: "<GRADO> NOTAS DE CONDUCTA P<n>.pdf" en mayúscula. */
+async function descargarNotasConductaPDF(grado, periodo){
+  if(descargarNotasConductaPDF._enCurso) return;
+  const q = t => String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const aj = DB.ajustes || {};
+  const docs = docentesDeGradoConducta(grado, periodo);
+  const ests = ordenarEstudiantes(estudiantesDelGrado(grado, periodo), getPref('ordenEst','apellidos'));
+  if(ests.length===0){ showToast('No hay estudiantes en esta aula.'); return; }
+  descargarNotasConductaPDF._enCurso = true;
+  showToast('Generando el PDF…');
+  try{ await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'); }
+  catch(e){ showToast('No se pudo cargar el generador de PDF. Revisa tu conexión e intenta de nuevo.'); descargarNotasConductaPDF._enCurso=false; return; }
+  const th = 'border:1px solid #fff; padding:6px 4px; background:#2E5C9A; color:#fff; font-size:11px; text-align:center;';
+  const td = 'border:1px solid #666; padding:5px 4px; font-size:11px; text-align:center;';
+  const filas = ests.map((e,i)=>{
+    const prom = condPromedio(e.id, periodo);
+    const r = carReportes(e.id, periodo), rt = (r.F1+r.F2+r.F3+r.CV)>0 ? carReportesTexto(r) : '—';
+    return '<tr style="page-break-inside:avoid;"><td style="'+td+'">'+(i+1)+'</td><td style="'+td+' text-align:left; padding-left:8px;">'+q(apellidosDe(e)+', '+nombresDe(e))+'</td>'+
+      docs.map(d=>{ const v=condNota(e.id,periodo,d.id); return '<td style="'+td+(v!==null&&v<70?' color:#c00; font-weight:700;':'')+'">'+(v===null?'—':v)+'</td>'; }).join('')+
+      '<td style="'+td+' font-weight:700;">'+(prom===null?'—':prom.toFixed(1))+'</td><td style="'+td+'">'+q(rt)+'</td><td style="'+td+' text-align:left; padding-left:8px;">'+q(condObs(e.id,periodo))+'</td></tr>';
+  }).join('');
+  const cont = document.createElement('div');
+  cont.style.cssText = 'position:fixed; left:-99999px; top:0;';
+  cont.innerHTML = '<div id="pdf_cond" style="width:1000px; background:#fff; padding:26px 34px; font-family:Arial,Helvetica,sans-serif; color:#000; box-sizing:border-box;">'+
+    '<div style="display:flex; align-items:center; gap:16px;">'+
+      (aj.logo ? '<img id="pdf_cond_logo" alt="" style="width:78px; height:78px; object-fit:contain;">' : '<div style="width:78px;"></div>')+
+      '<div style="flex:1; text-align:center; margin-right:78px;"><div style="font-family:Georgia,\'Times New Roman\',serif; color:#1f3f7a; font-weight:700; font-size:21px;">'+q((aj.nombreColegio||'').toUpperCase())+'</div>'+
+      '<div style="font-size:14px; font-weight:700; margin-top:3px;">NOTAS DE CONDUCTA'+(aj.anio?' · AÑO ESCOLAR '+q(aj.anio):'')+'</div></div></div>'+
+    '<div style="border-top:3px solid #2E5C9A; margin:10px 0 8px;"></div>'+
+    '<div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:8px;"><span><b>GRADO / AULA:</b> '+q(grado)+'</span><span><b>PERÍODO:</b> P'+periodo+'</span></div>'+
+    '<table style="width:100%; border-collapse:collapse;"><thead><tr><th style="'+th+' width:30px;">N°</th><th style="'+th+' text-align:left; padding-left:8px;">Estudiante</th>'+
+      docs.map(d=>'<th style="'+th+'">'+q(nombreDocenteVista(d))+'</th>').join('')+
+      '<th style="'+th+'">Promedio</th><th style="'+th+'">Reportes</th><th style="'+th+' text-align:left; padding-left:8px;">Observaciones</th></tr></thead><tbody>'+filas+'</tbody></table>'+
+    '<div style="font-size:10px; color:#555; margin-top:10px;">Impreso: '+new Date().toLocaleDateString('es-SV')+'</div></div>';
+  const lg = cont.querySelector('#pdf_cond_logo'); if(lg){ lg.src = aj.logo; try{ await lg.decode(); }catch(e){} }
+  document.body.appendChild(cont);
+  const nombre = (grado+' NOTAS DE CONDUCTA P'+periodo).toUpperCase().replace(/[\\\/:\*\?"<>\|]/g,' ').replace(/\s+/g,' ').trim()+'.pdf';
+  try{
+    await html2pdf().set({ margin:8, filename:nombre, html2canvas:{scale:2, useCORS:true}, jsPDF:{unit:'mm', format:'letter', orientation:'landscape'}, pagebreak:{mode:['css','legacy']} }).from(cont.firstChild).save();
+    showToast('PDF descargado: '+nombre);
+  }catch(err){ console.error(err); showToast('No se pudo generar el PDF.'); }
+  document.body.removeChild(cont);
+  descargarNotasConductaPDF._enCurso = false;
+}
 function renderReportesDisc(){
   if(!puedeVerPanel(currentUser, 'reportes')) return renderNoAccess();
   let vista = getPref('repVista','nuevo');
