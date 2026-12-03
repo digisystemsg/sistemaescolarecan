@@ -1155,7 +1155,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-03-1100';
+const APP_VERSION = '2026-12-03-1135';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -1232,9 +1232,6 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
-  {v:'2026-12-03-1100', items:[
-    {t:'Notas de conducta: guardar y PDF', x:'En Notas de conducta ahora hay un botón "Guardar cambios" y otro "Descargar PDF". El PDF lleva el logo y el nombre del colegio, el grado y el período, y se llama, por ejemplo, "1° GRADO A NOTAS DE CONDUCTA P1". Quien coordina disciplina ya puede ver las notas de conducta de todos los grados.', panel:'reportes', prefs:{condTab:'notas'}, target:'#cond_btn_pdf', para:'todos'}
-  ]},
   {v:'2026-12-02-1150', items:[
     {t:'Descargar un período', x:'Ahora puedes descargar en Excel todo un período (P1, P2, P3 o P4): notas, asistencia y lo demás que corresponde a ese período. Cada docente baja lo de sus materias y grados.', panel:'panel', target:'#btn_desc_periodo', para:'todos'},
     {t:'Recuperar información perdida', x:'Si se pierde información, en la misma ventana de "Descargar período" subes el Excel que descargaste y se vuelve a poner lo que falta, con la fecha en que se hizo originalmente, no la de hoy.', panel:'panel', target:'#btn_desc_periodo', para:'todos'}
@@ -1347,7 +1344,8 @@ function novSusto(){
   if(document.getElementById('nov_susto')) return;
   let yaVisto=false; try{ yaVisto = !!localStorage.getItem('ecan_susto_'+currentUser.id); }catch(e){ yaVisto=true; }
   if(currentUser.sustoVisto) yaVisto = true;
-  if(puedeCambiarVista(currentUser)) yaVisto = !(NOV && NOV.auto);   /* Mantenimiento: con gif siempre que haya actualización; al abrirlo ella con el botón, sin gif */
+  if(puedeCambiarVista(currentUser)) yaVisto = !(NOV && NOV.auto);
+  yaVisto = true;   /* Miss Brenda pidió quitar la pantalla negra con el código y el gif: el recorrido empieza directo */   /* Mantenimiento: con gif siempre que haya actualización; al abrirlo ella con el botón, sin gif */
   if(!document.getElementById('nov_susto_css')){
     const st=document.createElement('style'); st.id='nov_susto_css';
     st.textContent='@keyframes novBrillo{0%{opacity:1;transform:translate(0,0) scale(.4)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1.4)}}';
