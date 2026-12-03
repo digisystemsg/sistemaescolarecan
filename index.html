@@ -1155,7 +1155,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-03-1435';
+const APP_VERSION = '2026-12-03-1500';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -7681,17 +7681,23 @@ async function descargarNotasConductaPDF(grado, periodo){
   cont.style.cssText = 'position:fixed; left:-99999px; top:0;';
   const cuerpo = document.createElement('div'); cont.appendChild(cuerpo);
   cuerpo.innerHTML = paginas.map((grupo,pi)=>
-    '<div class="pdf_cond_pag" style="width:960px; height:735px; overflow:hidden; background:#fff; padding:24px 26px; font-family:Arial,Helvetica,sans-serif; color:#000; box-sizing:border-box;'+(pi<paginas.length-1?' page-break-after:always;':'')+'">'+
+    '<div class="pdf_cond_pag" style="width:960px; height:735px; background:#fff; padding:24px 26px; font-family:Arial,Helvetica,sans-serif; color:#000; box-sizing:border-box;'+(pi<paginas.length-1?' page-break-after:always;':'')+'">'+
       cabecera+'<table style="width:100%; border-collapse:collapse; table-layout:fixed;">'+colg+encab+'<tbody>'+grupo.map((e,k)=>fila(e,pi*PORPAG+k)).join('')+'</tbody></table>'+
       '<div style="font-size:10px; color:#555; margin-top:8px;">Impreso: '+hoy+' · Página '+(pi+1)+' de '+paginas.length+'</div></div>').join('');
+  /* html2canvas deja un hueco arriba igual a lo que la pantalla esté desplazada: se sube todo al inicio mientras se genera */
+  const _scr = [];
+  for(let el=document.getElementById('app'); el; el=el.parentElement){ if(el.scrollTop){ _scr.push([el,el.scrollTop]); el.scrollTop=0; } }
+  const _sx = window.scrollX, _sy = window.scrollY; window.scrollTo(0,0);
+  cont.style.cssText = 'position:absolute; left:0; top:0; z-index:-1; pointer-events:none;';
   document.body.appendChild(cont);
   for(const lg of cuerpo.querySelectorAll('.pdf_cond_logo')){ lg.src = aj.logo; try{ await lg.decode(); }catch(e){} }
   const nombre = (grado+' NOTAS DE CONDUCTA P'+periodo).toUpperCase().replace(/[\\\/:\*\?"<>\|]/g,' ').replace(/\s+/g,' ').trim()+'.pdf';
   try{
-    await html2pdf().set({ margin:[8,8,8,8], filename:nombre, html2canvas:{scale:2, useCORS:true}, jsPDF:{unit:'mm', format:'letter', orientation:'landscape'}, pagebreak:{mode:['css']} }).from(cuerpo).save();
+    await html2pdf().set({ margin:[8,8,8,8], filename:nombre, html2canvas:{scale:2, useCORS:true, scrollX:0, scrollY:0, x:0, y:0}, jsPDF:{unit:'mm', format:'letter', orientation:'landscape'}, pagebreak:{mode:['css']} }).from(cuerpo).save();
     showToast('PDF descargado: '+nombre);
   }catch(err){ console.error(err); showToast('No se pudo generar el PDF.'); }
   document.body.removeChild(cont);
+  _scr.forEach(a=>{ a[0].scrollTop=a[1]; }); window.scrollTo(_sx,_sy);
   descargarNotasConductaPDF._enCurso = false;
 }
 function renderReportesDisc(){
