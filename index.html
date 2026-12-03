@@ -1155,7 +1155,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-03-1340';
+const APP_VERSION = '2026-12-03-1435';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -7640,7 +7640,7 @@ function renderNotasConducta(){
 }
 
 /* Descarga en PDF las notas de conducta del grado y período en pantalla: logo a la izquierda,
-   nombre del colegio, título y grado. Archivo: "<GRADO> NOTAS DE CONDUCTA P<n>.pdf" en mayúscula. */
+   nombre del colegio, título y grado, repetidos en cada página. Archivo: "<GRADO> NOTAS DE CONDUCTA P<n>.pdf" en mayúscula. */
 async function descargarNotasConductaPDF(grado, periodo){
   if(descargarNotasConductaPDF._enCurso) return;
   const q = t => String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -7653,36 +7653,42 @@ async function descargarNotasConductaPDF(grado, periodo){
   try{ await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'); }
   catch(e){ showToast('No se pudo cargar el generador de PDF. Revisa tu conexión e intenta de nuevo.'); descargarNotasConductaPDF._enCurso=false; return; }
   const th = 'border:1px solid #fff; padding:6px 4px; background:#2E5C9A; color:#fff; font-size:11px; text-align:center;';
-  const td = 'border:1px solid #666; padding:5px 4px; font-size:11px; text-align:center;';
-  const nd = docs.length, fsD = nd>8 ? 8 : (nd>5 ? 9.5 : 11);
-  const wDoc = nd>0 ? Math.max(58, Math.min(110, Math.floor(440/nd))) : 0;
-  const colg = '<colgroup><col style="width:28px;"><col style="width:165px;">'+docs.map(()=>'<col style="width:'+wDoc+'px;">').join('')+'<col style="width:64px;"><col style="width:64px;"><col></colgroup>';
+  const td = 'border:1px solid #666; padding:4px 4px; font-size:10.5px; text-align:center; line-height:1.15;';
+  const nd = docs.length, fsD = nd>8 ? 7.5 : (nd>5 ? 9 : 11);
+  const wDoc = nd>0 ? Math.max(40, Math.min(110, Math.floor(456/nd))) : 0;
+  const colg = '<colgroup><col style="width:28px;"><col style="width:190px;">'+docs.map(()=>'<col style="width:'+wDoc+'px;">').join('')+'<col style="width:62px;"><col style="width:62px;"><col></colgroup>';
   const thD = th+' font-size:'+fsD+'px; line-height:1.15; padding:5px 2px; letter-spacing:0; text-transform:none; word-break:normal; overflow-wrap:anywhere; white-space:normal;';
-  const filas = ests.map((e,i)=>{
+  const fila = (e,i)=>{
     const prom = condPromedio(e.id, periodo);
     const r = carReportes(e.id, periodo), rt = (r.F1+r.F2+r.F3+r.CV)>0 ? carReportesTexto(r) : '—';
-    return '<tr style="page-break-inside:avoid;"><td style="'+td+'">'+(i+1)+'</td><td style="'+td+' text-align:left; padding-left:8px;">'+q(apellidosDe(e)+', '+nombresDe(e))+'</td>'+
+    return '<tr><td style="'+td+'">'+(i+1)+'</td><td style="'+td+' text-align:left; padding-left:6px;">'+q(apellidosDe(e)+', '+nombresDe(e))+'</td>'+
       docs.map(d=>{ const v=condNota(e.id,periodo,d.id); return '<td style="'+td+(v!==null&&v<70?' color:#c00; font-weight:700;':'')+'">'+(v===null?'—':v)+'</td>'; }).join('')+
-      '<td style="'+td+' font-weight:700;">'+(prom===null?'—':prom.toFixed(1))+'</td><td style="'+td+'">'+q(rt)+'</td><td style="'+td+' text-align:left; padding-left:8px;">'+q(condObs(e.id,periodo))+'</td></tr>';
-  }).join('');
-  const cont = document.createElement('div');
-  cont.style.cssText = 'position:fixed; left:-99999px; top:0;';
-  cont.innerHTML = '<div id="pdf_cond" style="width:960px; background:#fff; padding:24px 26px; font-family:Arial,Helvetica,sans-serif; color:#000; box-sizing:border-box;">'+
-    '<div style="display:flex; align-items:center; gap:16px;">'+
-      (aj.logo ? '<img id="pdf_cond_logo" alt="" style="width:78px; height:78px; object-fit:contain;">' : '<div style="width:78px;"></div>')+
+      '<td style="'+td+' font-weight:700;">'+(prom===null?'—':prom.toFixed(1))+'</td><td style="'+td+'">'+q(rt)+'</td><td style="'+td+' text-align:left; padding-left:6px;">'+q(condObs(e.id,periodo))+'</td></tr>';
+  };
+  const PORPAG = 16, paginas = [];
+  for(let k=0;k<ests.length;k+=PORPAG) paginas.push(ests.slice(k,k+PORPAG));
+  const cabecera = '<div style="display:flex; align-items:center; gap:16px;">'+
+      (aj.logo ? '<img class="pdf_cond_logo" alt="" style="width:78px; height:78px; object-fit:contain;">' : '<div style="width:78px;"></div>')+
       '<div style="flex:1; text-align:center; margin-right:78px;"><div style="font-family:Georgia,\'Times New Roman\',serif; color:#1f3f7a; font-weight:700; font-size:21px;">'+q((aj.nombreColegio||'').toUpperCase())+'</div>'+
       '<div style="font-size:14px; font-weight:700; margin-top:3px;">NOTAS DE CONDUCTA'+(aj.anio?' · AÑO ESCOLAR '+q(aj.anio):'')+'</div></div></div>'+
     '<div style="border-top:3px solid #2E5C9A; margin:10px 0 8px;"></div>'+
-    '<div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:8px;"><span><b>GRADO / AULA:</b> '+q(grado)+'</span><span><b>PERÍODO:</b> P'+periodo+'</span></div>'+
-    '<table style="width:100%; border-collapse:collapse; table-layout:fixed;">'+colg+'<thead><tr><th style="'+th+'">N°</th><th style="'+th+' text-align:left; padding-left:8px;">Estudiante</th>'+
+    '<div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:8px;"><span><b>GRADO / AULA:</b> '+q(grado)+'</span><span><b>PERÍODO:</b> P'+periodo+'</span></div>';
+  const encab = '<thead><tr><th style="'+th+'">N°</th><th style="'+th+' text-align:left; padding-left:8px;">Estudiante</th>'+
       docs.map(d=>'<th style="'+thD+'">'+q(nombreDocenteVista(d))+'</th>').join('')+
-      '<th style="'+th+' font-size:9.5px;">Promedio</th><th style="'+th+' font-size:9.5px;">Reportes</th><th style="'+th+' text-align:left; padding-left:8px;">Observaciones</th></tr></thead><tbody>'+filas+'</tbody></table>'+
-    '<div style="font-size:10px; color:#555; margin-top:10px;">Impreso: '+new Date().toLocaleDateString('es-SV')+'</div></div>';
-  const lg = cont.querySelector('#pdf_cond_logo'); if(lg){ lg.src = aj.logo; try{ await lg.decode(); }catch(e){} }
+      '<th style="'+th+' font-size:9.5px;">Promedio</th><th style="'+th+' font-size:9.5px;">Reportes</th><th style="'+th+' text-align:left; padding-left:6px;">Observaciones</th></tr></thead>';
+  const hoy = new Date().toLocaleDateString('es-SV');
+  const cont = document.createElement('div');
+  cont.style.cssText = 'position:fixed; left:-99999px; top:0;';
+  const cuerpo = document.createElement('div'); cont.appendChild(cuerpo);
+  cuerpo.innerHTML = paginas.map((grupo,pi)=>
+    '<div class="pdf_cond_pag" style="width:960px; height:735px; overflow:hidden; background:#fff; padding:24px 26px; font-family:Arial,Helvetica,sans-serif; color:#000; box-sizing:border-box;'+(pi<paginas.length-1?' page-break-after:always;':'')+'">'+
+      cabecera+'<table style="width:100%; border-collapse:collapse; table-layout:fixed;">'+colg+encab+'<tbody>'+grupo.map((e,k)=>fila(e,pi*PORPAG+k)).join('')+'</tbody></table>'+
+      '<div style="font-size:10px; color:#555; margin-top:8px;">Impreso: '+hoy+' · Página '+(pi+1)+' de '+paginas.length+'</div></div>').join('');
   document.body.appendChild(cont);
+  for(const lg of cuerpo.querySelectorAll('.pdf_cond_logo')){ lg.src = aj.logo; try{ await lg.decode(); }catch(e){} }
   const nombre = (grado+' NOTAS DE CONDUCTA P'+periodo).toUpperCase().replace(/[\\\/:\*\?"<>\|]/g,' ').replace(/\s+/g,' ').trim()+'.pdf';
   try{
-    await html2pdf().set({ margin:8, filename:nombre, html2canvas:{scale:2, useCORS:true}, jsPDF:{unit:'mm', format:'letter', orientation:'landscape'}, pagebreak:{mode:['css','legacy']} }).from(cont.firstChild).save();
+    await html2pdf().set({ margin:[8,8,8,8], filename:nombre, html2canvas:{scale:2, useCORS:true}, jsPDF:{unit:'mm', format:'letter', orientation:'landscape'}, pagebreak:{mode:['css']} }).from(cuerpo).save();
     showToast('PDF descargado: '+nombre);
   }catch(err){ console.error(err); showToast('No se pudo generar el PDF.'); }
   document.body.removeChild(cont);
