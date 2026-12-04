@@ -1169,7 +1169,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-04-1600';
+const APP_VERSION = '2026-12-04-1630';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -4239,6 +4239,13 @@ function mesDe(iso){ return iso ? iso.slice(0,7) : ''; }
 /* Solo la hora (HH:MM) de un ISO de creación — para mostrarla junto a la
    fecha del hecho en las tablas de reportes disciplinarios, igual que en
    Soporte de la plataforma. */
+function fechaHoraRegistro(iso){
+  try{
+    const d = new Date(iso); if(isNaN(d.getTime())) return '';
+    const m = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+    return d.getDate()+' '+m[d.getMonth()]+', '+horaDe(iso);
+  }catch(e){ return ''; }
+}
 function horaDe(iso){
   try{
     const d = new Date(iso);
@@ -6992,7 +6999,7 @@ function renderReportesEstudiante(est){
           const n = nivelFalta(r.nivel);
           return `<tr>
             <td class="mono"><b>${esc(String(r.numero||'').padStart(3,'0'))}</b></td>
-            <td class="mono">${esc(r.fecha||'')}${r.ts?`<div style="font-size:10.5px;color:#888;">${esc(horaDe(r.ts))}</div>`:''}</td>
+            <td class="mono">${esc(r.fecha||'')}${r.ts?`<div style="font-size:10.5px;color:#888;">Registrado: ${esc(fechaHoraRegistro(r.ts))}</div>`:''}</td>
             <td><span class="pill ${n.pill}">${esc(n.nombre)}</span></td>
             <td style="font-size:12.5px;">${esc(r.descripcion)}</td>
             <td><button class="icon-btn" onclick="verReporte('${r.id}')">Ver</button></td>
@@ -7883,7 +7890,7 @@ function renderReportesDisc(){
             const descTexto = !tieneAcceso ? '' : (descExpandida ? descCompleta : primeraLinea);
             return `<tr>
               <td class="mono"><b>${esc(String(r.numero||'').padStart(3,'0'))}</b></td>
-              <td class="mono">${esc(r.fecha||'')}${r.ts?`<div style="font-size:10.5px;color:#888;">${esc(horaDe(r.ts))}</div>`:''}</td>
+              <td class="mono">${esc(r.fecha||'')}${r.ts?`<div style="font-size:10.5px;color:#888;">Registrado: ${esc(fechaHoraRegistro(r.ts))}</div>`:''}</td>
               <td>${esc(r.estudiante)}</td>
               <td>${esc(r.grado)}</td>
               <td><span class="pill ${n.pill}">${esc(n.nombre)}</span> <span class="pill pill-muted">${esc(n.formato)}</span></td>
@@ -8000,7 +8007,7 @@ function renderReportesDisc(){
           ${lista.map(r=>{
             const n = nivelFalta(r.nivel);
             return `<tr>
-              <td class="mono">${esc(r.fecha||'')}${r.ts?`<div style="font-size:10.5px;color:#888;">${esc(horaDe(r.ts))}</div>`:''}</td>
+              <td class="mono">${esc(r.fecha||'')}${r.ts?`<div style="font-size:10.5px;color:#888;">Registrado: ${esc(fechaHoraRegistro(r.ts))}</div>`:''}</td>
               <td>${esc(r.estudiante)}</td>
               <td>${esc(r.grado)}</td>
               <td><span class="pill ${n.pill}">${esc(n.formato)}</span></td>
@@ -8072,7 +8079,7 @@ function renderReportesDisc(){
             const descTexto = (descLarga && !descExpandida) ? (r.descripcion||'').slice(0,110).trim() + '…' : (r.descripcion||'');
             return `<tr>
               <td class="mono"><b>${esc(String(r.numero||'').padStart(3,'0'))}</b></td>
-              <td class="mono">${esc(r.fecha||'')}${r.ts?`<div style="font-size:10.5px;color:#888;">${esc(horaDe(r.ts))}</div>`:''}</td>
+              <td class="mono">${esc(r.fecha||'')}${r.ts?`<div style="font-size:10.5px;color:#888;">Registrado: ${esc(fechaHoraRegistro(r.ts))}</div>`:''}</td>
               <td>${esc(r.estudiante)}</td>
               <td>${esc(r.grado)}</td>
               <td><span class="pill ${n.pill}">${esc(n.nombre)}</span> <span class="pill pill-muted">${esc(n.formato)}</span></td>
