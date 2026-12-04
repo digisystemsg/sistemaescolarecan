@@ -1169,7 +1169,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-04-1330';
+const APP_VERSION = '2026-12-04-1345';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -10720,6 +10720,7 @@ function renderPanel(){
     ${!appYaInstalada()?`<button class="btn" onclick="instalarApp()">📲 Instalar app</button>`:''}
     <button class="btn" onclick="viewState.modalNotificaciones=true; render();">🔔 Notificaciones${totalNotificacionesDocente()>0?` (${totalNotificacionesDocente()>99?'99+':totalNotificacionesDocente()})`:''}</button>
     <button class="btn" id="btn_desc_periodo" onclick="abrirDescargaPeriodo()">📥 Descargar período</button>
+    ${(navAllowed('seguimiento') && !canManageAcademicData(currentUser)) ? `<button class="btn btn-primary" onclick="goTo('seguimiento')">📋 Mi seguimiento</button>` : ''}
     ${puedeCambiarVista(currentUser) && !propEnVistaDocente(currentUser) ? `<button class="btn" onclick="verMensajeNavidad()">🎄 Ver mensaje navideño</button>` : ''}
   </div>
   ${renderAprobarBienvenidas()}
