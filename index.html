@@ -1169,7 +1169,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-04-1415';
+const APP_VERSION = '2026-12-04-1430';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -10685,7 +10685,7 @@ function renderInicioMosaico(){
   const aj = DB.ajustes || {};
   const hora = new Date().getHours();
   const saludo = hora<12 ? 'Buenos días' : (hora<19 ? 'Buenas tardes' : 'Buenas noches');
-  const tiles = NAV_ITEMS.filter(n=>n.id!=='panel' && navAllowed(n.id)).map(n=>{
+  const tiles = NAV_ITEMS.filter(n=>n.id!=='panel' && !(n.id==='seguimiento' && !canManageAcademicData(currentUser)) && navAllowed(n.id)).map(n=>{
     const c = PANELES_NOTIFICABLES.some(p=>p.id===n.id) ? contadorPanelDocente(n.id) : 0;
     return `<div class="im-tile" onclick="goTo('${n.id}')">${c>0?`<i>${c>99?'99+':c}</i>`:''}<u>${INICIO_ICONOS[n.id]||'•'}</u><span>${esc(navLabel(n))}</span></div>`;
   }).join('');
@@ -10720,10 +10720,8 @@ function renderPanel(){
     ${!appYaInstalada()?`<button class="btn" onclick="instalarApp()">📲 Instalar app</button>`:''}
     <button class="btn" onclick="viewState.modalNotificaciones=true; render();">🔔 Notificaciones${totalNotificacionesDocente()>0?` (${totalNotificacionesDocente()>99?'99+':totalNotificacionesDocente()})`:''}</button>
     <button class="btn" id="btn_desc_periodo" onclick="abrirDescargaPeriodo()">📥 Descargar período</button>
-    ${(navAllowed('seguimiento') && !canManageAcademicData(currentUser)) ? `<button class="btn btn-primary" onclick="goTo('seguimiento')">📋 Mi seguimiento</button>` : ''}
     ${puedeCambiarVista(currentUser) && !propEnVistaDocente(currentUser) ? `<button class="btn" onclick="verMensajeNavidad()">🎄 Ver mensaje navideño</button>` : ''}
   </div>
-  ${(navAllowed('seguimiento') && !canManageAcademicData(currentUser)) ? `<div class="card" style="margin-bottom:18px;cursor:pointer;" onclick="goTo('seguimiento')"><h3 style="margin:0 0 4px;">📋 Mi seguimiento</h3><p style="margin:0 0 10px;color:var(--muted);font-size:14px;">Mira si tus hojas de tareas y calificaciones están al día.</p><button class="btn btn-primary">Abrir mi seguimiento</button></div>` : ''}
   ${renderAprobarBienvenidas()}
   ${renderControlPausa()}
   ${renderVistaPrevia()}
