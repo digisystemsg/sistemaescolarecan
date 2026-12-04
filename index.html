@@ -1168,7 +1168,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-04-0810';
+const APP_VERSION = '2026-12-04-1020';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -1246,7 +1246,7 @@ setInterval(revisarVersionNueva, 5*60*1000);
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
   {v:'2026-12-04-0710', items:[
-    {t:'Descargar las notas de conducta', x:'En Notas de conducta ahora puedes ver el documento y descargarlo en PDF, con el logo, el nombre del colegio, el grado y el período. También hay un botón "Guardar cambios" para guardar las notas que pongas.', panel:'reportes', prefs:{condTab:'notas'}, target:'#cond_btn_pdf', para:'todos'}
+    {t:'Descargar las notas de conducta', x:'En Notas de conducta ahora puedes ver el documento y descargarlo en PDF.', panel:'reportes', prefs:{condTab:'notas'}, target:'#cond_btn_pdf', para:'todos'}
   ]},
   {v:'2026-12-02-1150', items:[
     {t:'Descargar un período', x:'Ahora puedes descargar en Excel todo un período (P1, P2, P3 o P4): notas, asistencia y lo demás que corresponde a ese período. Cada docente baja lo de sus materias y grados.', panel:'panel', target:'#btn_desc_periodo', para:'todos'},
@@ -7623,8 +7623,8 @@ function renderNotasConducta(){
     ${(base && !docs.some(d=>d.id===currentUser.id) && !isAdmin(currentUser)) ? `<button class="btn btn-primary" id="cond_btn_agregar" onclick="condAgregarDocente('${esc(grado)}','${currentUser.id}')" title="Si das clases en este grado, aparecerá tu columna para poner tus notas">➕ Agregarme en este grado</button>` : ''}
     ${(esAdm && base) ? `<div class="field"><label>Agregar docente a esta tabla</label>
       <select onchange="condAgregarDocente('${esc(grado)}', this.value)"><option value="">— Elegir —</option>
-        ${docentesParaImportar(grado).filter(d=>!docs.some(x=>x.id===d.id)).map(d=>`<option value="${d.id}">${esc(nombreDocenteVista(d))}</option>`).join('')}</select></div>
-    <div class="field"><label>Quitar docente de esta tabla</label>
+        ${docentesParaImportar(grado).filter(d=>!docs.some(x=>x.id===d.id)).map(d=>`<option value="${d.id}">${esc(nombreDocenteVista(d))}</option>`).join('')}</select></div>` : ''}
+    ${((esAdm || currentUser.coordinadorDisciplina) && base) ? `<div class="field"><label>Quitar docente de esta tabla</label>
       <select onchange="condQuitarDocente('${esc(grado)}', this.value)"><option value="">— Elegir —</option>
         ${docs.filter(d=>!d._baja).map(d=>`<option value="${d.id}">${esc(nombreDocenteVista(d))}</option>`).join('')}</select></div>` : ''}
     <button class="btn" id="cond_btn_pdf" onclick="verNotasConductaPDF('${esc(grado)}',${periodo})">📄 Ver y descargar PDF</button>
@@ -12217,7 +12217,7 @@ async function deleteSubject(id){
      que ya arrancó — no se espera a que cada fecha individual pase.
    - Calificaciones: solo se exige de lo que ya venció (no se puede
      calificar algo que todavía no pasó). */
-function hoyISO(){ return new Date().toISOString().slice(0,10); }
+/* hoyISO() es la de arriba (fecha local); antes aquí había otra que usaba la hora UTC y, después de las 6 pm, adelantaba el día */
 /* Fecha de inicio de un período, configurada por Dirección (config.periodosFechas).
    Si todavía no la configuraron, se calcula como antes: la fecha de la
    primera fila de esa hoja, para no dejar el panel en blanco mientras
@@ -12246,8 +12246,9 @@ function guardarFechasPeriodos(){
 function evaluarAsignacionSeguimiento(grado, asigId){
   const hoy = hoyISO();
   const estudiantesGrado = DB.estudiantes.filter(e=>e.grado===grado);
-  let huboFilasPasadas = false, hojaPendiente = false, califPendiente = false;
-  let filasPendHoja = 0, filasPendCalif = 0, filasTotal = 0, huboPeriodoEnCurso = false;
+  let huboFilasPasadas = false, califPendiente = false;
+  let filasPendHoja = 0, filasPendCalif = 0, filasTotal = 0, filasSinFecha = 0, huboPeriodoEnCurso = false;
+  const faltaCalif = [];
   for(let periodo=1; periodo<=(DB.config.periodos||4); periodo++){
     const hoja = getHoja(grado, asigId, periodo);
     const filasT = filasTarea(grado, asigId, periodo);
@@ -12262,35 +12263,49 @@ function evaluarAsignacionSeguimiento(grado, asigId){
     huboPeriodoEnCurso = true;
     filasReales.forEach(f=>{
       filasTotal++;
-      // Hoja de tareas: toda la fila debe estar llena, sin importar su fecha.
       // Para integradoras, "Contenido" y "Tarea" son los campos con texto
       // real que escribe el docente (la Etiqueta se autocompleta sola al
       // crear la fila, así que no cuenta como contenido real).
-      const sinTexto = f.tipo==='tarea'
-        ? !(f.contenido||'').trim() && !(f.tarea||'').trim()
-        : !(f.tarea||'').trim() && !(f.contenido||'').trim();
-      if(sinTexto){ hojaPendiente = true; filasPendHoja++; }
+      const sinTexto = !(f.contenido||'').trim() && !(f.tarea||'').trim();
+      if(sinTexto) filasPendHoja++;          // todavía aparece lo genérico
+      else if(!f.fecha) filasSinFecha++;      // ya la llenó, pero falta la fecha
       // Calificaciones: solo se exige de las fechas que ya vencieron.
       if(!f.fecha || f.fecha>hoy) return;
       huboFilasPasadas = true;
-      let comp = null;
+      let comp = null, nombre = '';
       if(f.tipo==='tarea'){
         const idx = filasT.indexOf(f);
-        if(idx>=0) comp = 'act:act' + (idx+1);
+        if(idx>=0){ comp = 'act:act' + (idx+1); nombre = 'Actividad ' + (idx+1); }
       }else{
         const idx = filasI.indexOf(f);
-        if(idx>=0) comp = 'integradora' + (idx+1);
+        if(idx>=0){ comp = 'integradora' + (idx+1); nombre = 'Integradora ' + (idx+1); }
       }
       if(comp && estudiantesGrado.length>0){
-        const hayNota = estudiantesGrado.some(e=>{
+        const sinNota = estudiantesGrado.filter(e=>{
           const v = getComp(e.id, asigId, periodo, comp);
-          return v!==undefined && v!==null && v!=='';
+          return v===undefined || v===null || v==='';
         });
-        if(!hayNota){ califPendiente = true; filasPendCalif++; }
+        if(sinNota.length>0){
+          califPendiente = true; filasPendCalif++;
+          const t = String(f.tarea||'').trim().replace(/\s+/g,' ');
+          faltaCalif.push({
+            titulo:'P'+periodo+' · '+nombre+(t?' ('+(t.length>40?t.slice(0,40)+'…':t)+')':'')+' · '+f.fecha.split('-').reverse().join('/'),
+            faltan: ordenarEstudiantes(sinNota, 'apellidos').map(e=>apellidosDe(e)+', '+nombresDe(e)),
+            total: estudiantesGrado.length
+          });
+        }
       }
     });
   }
-  return {huboFilasPasadas, huboPeriodoEnCurso, hojaPendiente, califPendiente, filasPendHoja, filasPendCalif, filasTotal};
+  /* Hoja de tareas: solo tres estados.
+     pendiente = todavía aparece lo genérico · fecha = ya la subió pero faltan fechas · aldia */
+  const hojaEstado = !huboPeriodoEnCurso ? 'nada' : (filasPendHoja>0 ? 'pendiente' : (filasSinFecha>0 ? 'fecha' : 'aldia'));
+  const hojaPendiente = hojaEstado==='pendiente';
+  const fechasPendiente = hojaEstado==='fecha';
+  /* Si la Hoja de tareas está incompleta, las calificaciones no pueden estar "Al día" */
+  const califPorHoja = huboFilasPasadas && hojaPendiente && !califPendiente;
+  if(califPorHoja) califPendiente = true;
+  return {huboFilasPasadas, huboPeriodoEnCurso, hojaEstado, hojaPendiente, califPendiente, califPorHoja, filasPendHoja, filasPendCalif, filasTotal, fechasPendiente, filasSinFecha, faltaCalif};
 }
 function evaluarDocenteSeguimiento(docente){
   const asignaciones = (docente.asignaciones||[]).map(a=>{
@@ -12299,8 +12314,10 @@ function evaluarDocenteSeguimiento(docente){
     return Object.assign({grado:a.grado, asignaturaId:a.asignaturaId, asignaturaNombre: asig?asig.nombre:a.asignaturaId}, ev);
   });
   const hojaPendiente = asignaciones.some(a=>a.hojaPendiente);
+  const fechasPendiente = asignaciones.some(a=>a.fechasPendiente);
   const califPendiente = asignaciones.some(a=>a.califPendiente);
-  return {asignaciones, hojaPendiente, califPendiente};
+  const hojaEstado = hojaPendiente ? 'pendiente' : (fechasPendiente ? 'fecha' : 'aldia');
+  return {asignaciones, hojaPendiente, fechasPendiente, califPendiente, hojaEstado};
 }
 /* Solo Dirección/acceso total puede tocar esto (todo este panel ya está
    reservado a ellos): fecha en que arranca cada período, para que
@@ -12334,12 +12351,14 @@ function renderSeguimientoDocentes(){
   const pill = (pendiente) => pendiente
     ? `<span class="pill pill-rojo">Pendiente</span>`
     : `<span class="pill pill-primary">Al día</span>`;
+  const pillHoja = (estado) => estado==='pendiente' ? `<span class="pill pill-rojo">Pendiente</span>`
+    : (estado==='fecha' ? `<span class="pill pill-gold">Pendiente de fecha</span>` : `<span class="pill pill-primary">Al día</span>`);
 
   return `
   <div class="page-head">
     <p class="page-eyebrow">Dirección</p>
     <h1 class="page-title">Seguimiento de docentes</h1>
-    <p class="page-desc">De lo que ya debería estar cargado, quién tiene su Hoja de tareas llena y quién ya puso las notas. Los que faltan aparecen en rojo.</p>
+    <p class="page-desc">De lo que ya debería estar cargado, quién tiene su Hoja de tareas llena y quién ya puso las notas. Hoja de tareas: Pendiente si todavía aparece lo genérico, Pendiente de fecha si ya la subió pero faltan fechas, y Al día si está completa. En Calificaciones, el Detalle dice qué falta calificar.</p>
   </div>
   ${renderFechasPeriodosCard()}
   <div class="card">
@@ -12347,7 +12366,7 @@ function renderSeguimientoDocentes(){
     <table>
       <thead><tr>
         <th>Docente</th><th>Aulas / materias</th>
-        <th style="width:150px;">Hoja de tareas</th><th style="width:150px;">Calificaciones</th><th style="width:90px;"></th>
+        <th style="width:170px;">Hoja de tareas</th><th style="width:150px;">Calificaciones</th><th style="width:90px;"></th>
       </tr></thead>
       <tbody>
         ${filas.length===0?`<tr><td colspan="5" class="empty">No hay docentes con asignaturas asignadas.</td></tr>`:''}
@@ -12356,19 +12375,19 @@ function renderSeguimientoDocentes(){
           return `<tr>
             <td><b>${esc(d.nombre)}</b></td>
             <td style="font-size:12px;">${ev.asignaciones.map(a=>esc(a.grado)+' · '+esc(a.asignaturaNombre)).join('<br>')}</td>
-            <td>${pill(ev.hojaPendiente)}</td>
+            <td>${pillHoja(ev.hojaEstado)}</td>
             <td>${pill(ev.califPendiente)}</td>
             <td><button class="icon-btn" onclick="viewState.segDocAbierto = viewState.segDocAbierto==='${d.id}'?null:'${d.id}'; render();">${abierto?'Cerrar':'Detalle'}</button></td>
           </tr>
           ${abierto?`<tr><td colspan="5" style="background:var(--panel-2);">
             <table>
-              <thead><tr><th>Aula</th><th>Materia</th><th>Hoja de tareas</th><th>Calificaciones</th><th></th></tr></thead>
+              <thead><tr><th>Aula</th><th>Materia</th><th>Hoja de tareas</th><th>Calificaciones: lo que falta calificar</th><th></th></tr></thead>
               <tbody>
                 ${ev.asignaciones.map(a=>`<tr>
                   <td>${esc(a.grado)}</td>
                   <td>${esc(a.asignaturaNombre)}</td>
-                  <td>${a.huboPeriodoEnCurso ? pill(a.hojaPendiente) + (a.hojaPendiente?` <span class="nota-chica">(${a.filasPendHoja} de ${a.filasTotal} sin llenar)</span>`:'') : '<span class="pill pill-muted">Todavía no arranca el período</span>'}</td>
-                  <td>${a.huboFilasPasadas ? pill(a.califPendiente) + (a.califPendiente?` <span class="nota-chica">(${a.filasPendCalif} de ${a.filasTotal} sin notas)</span>`:'') : '<span class="pill pill-muted">Sin fechas vencidas</span>'}</td>
+                  <td>${a.huboPeriodoEnCurso ? pillHoja(a.hojaEstado) + (a.hojaEstado==='pendiente'?` <span class="nota-chica">(${a.filasPendHoja} de ${a.filasTotal} filas sin llenar)</span>`:(a.hojaEstado==='fecha'?` <span class="nota-chica">(${a.filasSinFecha} de ${a.filasTotal} sin fecha)</span>`:'')) : '<span class="pill pill-muted">Todavía no arranca el período</span>'}</td>
+                  <td>${a.huboFilasPasadas ? (a.califPendiente ? '<span class="pill pill-rojo">Pendiente</span>' + (a.califPorHoja ? ' <span class="nota-chica">Falta llenar la Hoja de tareas.</span>' : '<div class="nota-chica" style="margin-top:4px;"><b>Falta calificar:</b>'+a.faltaCalif.map(x=>'<div style="margin-top:4px;"><b>'+esc(x.titulo)+'</b><br>'+(x.faltan.length===x.total?'Faltan todos los estudiantes ('+x.total+')':esc(x.faltan.join(' · '))+' <i>('+x.faltan.length+' de '+x.total+')</i>')+'</div>').join('')+'</div>') : '<span class="pill pill-primary">Al día</span>') : '<span class="pill pill-muted">Sin fechas vencidas</span>'}</td>
                   <td><button class="icon-btn" onclick="irAHojaDocente('${esc(a.grado)}','${a.asignaturaId}','${d.id}')">Ir a su hoja</button></td>
                 </tr>`).join('')}
               </tbody>
@@ -12513,7 +12532,7 @@ function renderDocentesBody(){
     <table>
       <thead><tr><th>Nombre</th><th>Cargo</th><th style="min-width:250px;">Paneles de acceso</th><th>Asignaturas / grados</th><th>Orientación</th><th></th></tr></thead>
       <tbody>
-        ${docentes.length===0?`<tr><td colspan="6" class="empty">No hay docentes registrados.</td></tr>`:''}
+        ${docentes.length===0?`<tr><td colspan="5" class="empty">No hay docentes registrados.</td></tr>`:''}
         ${docentes.map(t=>`
           <tr>
             <td>${esc(t.nombre)}</td>
