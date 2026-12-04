@@ -1169,7 +1169,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-04-1430';
+const APP_VERSION = '2026-12-04-1530';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -6628,13 +6628,14 @@ function navAllowed(id){
   if(id==='personalizar') return canManageAcademicData(currentUser) || puedePersonalizarMensajes(currentUser);
   if(id==='docentes') return canManageAcademicData(currentUser);
   if(id==='seguimiento') return canManageAcademicData(currentUser) || (!sesionEstudiante && ((currentUser.asignaciones||[]).length>0 || propEnVistaDocente(currentUser)));   // cada docente ve solo el suyo
+  if(id==='estudiantes') return false;   // Estudiantes se ve dentro del Panel principal
   if(id==='boletas' && gradosBoleta(currentUser).length===0) return false;   // solo Dirección y orientadores
   if(PANELES.some(p=>p.id===id)) return puedeVerPanel(currentUser, id);
   return true;
 }
 
 function renderLayout(){
-  const nav = NAV_ITEMS.filter(n=>navAllowed(n.id));
+  const nav = NAV_ITEMS.filter(n=>navAllowed(n.id) && !(n.id==='seguimiento' && !canManageAcademicData(currentUser)));   // 'Mi seguimiento' se abre desde el Panel principal
   return `
   <div class="layout">
     <div class="sidebar">
@@ -10722,6 +10723,7 @@ function renderPanel(){
     <button class="btn" id="btn_desc_periodo" onclick="abrirDescargaPeriodo()">📥 Descargar período</button>
     ${puedeCambiarVista(currentUser) && !propEnVistaDocente(currentUser) ? `<button class="btn" onclick="verMensajeNavidad()">🎄 Ver mensaje navideño</button>` : ''}
   </div>
+  ${(navAllowed('seguimiento') && !canManageAcademicData(currentUser)) ? `<div class="card" style="margin-bottom:18px;"><h3 style="margin:0 0 4px;">📋 Mi seguimiento</h3><p style="margin:0 0 10px;color:var(--muted);font-size:14px;">Mira si tus hojas de tareas y calificaciones están al día.</p><button class="btn btn-primary" onclick="goTo('seguimiento')">Abrir mi seguimiento</button></div>` : ''}
   ${renderAprobarBienvenidas()}
   ${renderControlPausa()}
   ${renderVistaPrevia()}
@@ -10751,6 +10753,7 @@ function renderPanel(){
     </div>`}
   </div>
   ${renderVistaEstudianteCard()}
+  ${renderEstudiantes()}
   ${renderPromedios()}
   ${renderTarjetaClave()}
   ${!isAdmin(currentUser) ? `
