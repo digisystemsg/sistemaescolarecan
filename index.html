@@ -975,6 +975,19 @@
       try{ var pr=a.play(); if(pr&&pr.catch) pr.catch(function(){}); }catch(x){}
     }
     ev.forEach(function(e){ document.addEventListener(e,iniciar,true); });
+    /* Solo suena en la pantalla de ingresar usuario: al entrar a la plataforma baja el volumen poco a poco y se apaga */
+    var desv=null;
+    setInterval(function(){
+      try{
+        var dentro = (typeof currentUser!=='undefined' && currentUser) || (typeof sesionEstudiante!=='undefined' && sesionEstudiante);
+        if(!dentro || a.paused || desv || document.getElementById('nm')) return;
+        var v0=a.volume, pasos=0;
+        desv=setInterval(function(){
+          pasos++; a.volume=Math.max(0, v0*(1-pasos/20));
+          if(pasos>=20){ clearInterval(desv); desv=null; a.pause(); a.volume=.5; }
+        },125);
+      }catch(x){}
+    },400);
   }catch(x){}
 })();
 </script>
@@ -1155,7 +1168,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-04-0700';
+const APP_VERSION = '2026-12-04-0810';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -1232,6 +1245,9 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
+  {v:'2026-12-04-0710', items:[
+    {t:'Descargar las notas de conducta', x:'En Notas de conducta ahora puedes ver el documento y descargarlo en PDF, con el logo, el nombre del colegio, el grado y el período. También hay un botón "Guardar cambios" para guardar las notas que pongas.', panel:'reportes', prefs:{condTab:'notas'}, target:'#cond_btn_pdf', para:'todos'}
+  ]},
   {v:'2026-12-02-1150', items:[
     {t:'Descargar un período', x:'Ahora puedes descargar en Excel todo un período (P1, P2, P3 o P4): notas, asistencia y lo demás que corresponde a ese período. Cada docente baja lo de sus materias y grados.', panel:'panel', target:'#btn_desc_periodo', para:'todos'},
     {t:'Recuperar información perdida', x:'Si se pierde información, en la misma ventana de "Descargar período" subes el Excel que descargaste y se vuelve a poner lo que falta, con la fecha en que se hizo originalmente, no la de hoy.', panel:'panel', target:'#btn_desc_periodo', para:'todos'}
@@ -2980,7 +2996,7 @@ function setSyncStatus(s){
    escribiendo en otro campo mientras tanto. */
 let guardadoManualEnCurso = false;
 function esVistaGuardadoManual(){
-  return currentView==='hojas' || currentView==='calificaciones' || currentView==='boletas';
+  return currentView==='hojas' || currentView==='calificaciones' || currentView==='boletas' || (currentView==='reportes' && getPref('condTab','reportes')==='notas');
 }
 function renderGuardarManualBanner(){
   if(!esVistaGuardadoManual()) return '';
@@ -3035,6 +3051,10 @@ function guardarCambiosManual(){
     sincronizarNotasEnPantalla();
     const n = aplicarEntregasAutomaticas();
     if(n>0) render();
+  }
+  if(currentView === 'reportes'){
+    /* Conducta: se leen todas las casillas en pantalla para que la última nota escrita no se quede fuera */
+    document.querySelectorAll('.cond-input[data-est]').forEach(el=>{ setCondNota(el.dataset.est, Number(el.dataset.periodo), el.dataset.doc, el.value); });
   }
   if(pendientes.length===0){ showToast('No hay cambios sin guardar.'); return; }
   guardadoManualEnCurso = true;
@@ -6636,7 +6656,6 @@ function renderLayout(){
         <p class="user-name" style="margin:0;">${esc(propEnVistaDocente(currentUser)?nombreDocenteVista(currentUser):currentUser.nombre)}</p>
         <p class="user-role" style="margin:0 0 10px;">${esc(domainLabel(currentUser))}</p>
         <button class="btn btn-sm" id="btn_novedades" style="width:100%; margin-bottom:6px;" onclick="abrirNovedadesMenu()">✨ Novedades</button>
-        ${puedeCambiarVista(currentUser)?`<button class="btn btn-sm" id="btn_broma" style="width:100%; margin-bottom:6px;" onclick="iniciarBroma()">🎬 Iniciar</button>`:''}
         <button class="logout-btn" onclick="doLogout()">Cambiar de usuario</button>
         <button class="btn btn-sm" style="width:100%; margin-top:6px; background:none; border:none; color:#DCE6F6; font-size:13px;" onclick="toggleSidebarFooter()">Ocultar ▲</button>
         ` : ''}
@@ -7316,7 +7335,8 @@ function docentesDeGradoConducta(grado, periodo){
   const est = new Set(DB.estudiantes.filter(e=>e.grado===grado).map(e=>e.id));
   Object.keys(notas).forEach(k=>{ const p = k.split('|'); if(est.has(p[0])) ids.add(p[2]); });
   const extra = (condDatos().docentes)||{};
-  const lista = DB.docentes.filter(d=>(d.asignaciones||[]).some(a=>a.grado===grado) || ids.has(d.id) || extra[grado+'|'+d.id]===1);
+  /* extra = 1: agregado a mano · extra = 0: quitado a mano (aunque dé clases ahí o tenga notas) */
+  const lista = DB.docentes.filter(d=>extra[grado+'|'+d.id]!==0 && ((d.asignaciones||[]).some(a=>a.grado===grado) || ids.has(d.id) || extra[grado+'|'+d.id]===1));
   /* docentes eliminados: su conducta cuenta solo en los períodos anteriores a aquel en que se eliminaron */
   if(periodo){
     const bajas = (condDatos().bajas)||{};
@@ -7404,7 +7424,8 @@ function condAgregarDocente(grado, docId){
   render();
 }
 function condQuitarDocente(grado, docId){
-  if(!confirm('¿Quitar esta columna de la tabla de '+grado+'? Las notas que ya tenga puestas se conservan y la columna seguirá apareciendo mientras existan.')) return;
+  if(!docId) return;
+  if(!confirm('¿Quitar a este docente de la tabla de conducta de '+grado+'? Sus notas no se borran, pero ya no cuentan en el promedio ni salen en la tabla. Si quieres, lo puedes volver a agregar.')){ render(); return; }
   commit(doc=>{ doc.conducta = doc.conducta || {}; doc.conducta.docentes = doc.conducta.docentes || {}; doc.conducta.docentes[grado+'|'+docId] = 0; });
   render();
 }
@@ -7593,6 +7614,7 @@ function renderNotasConducta(){
     <p class="page-desc">Cada docente que da clases en el grado pone su nota de conducta. El promedio sale solo y pasa a la boleta y a la caracterización.</p>
   </div>
   <div class="note" style="background:#fff3cd; color:#a40000; font-weight:700; border:1px solid #e0c36a;">SI COLOCA NOTAS MENORES A 70, DEBERÁ HABER REPORTE DISCIPLINARIO</div>
+  ${base ? renderGuardarManualBanner() : ''}
   <div class="filters">
     <div class="field"><label>Aula</label>
       <select class="grado-select" onchange="setPref('condGrado', this.value)">
@@ -7601,12 +7623,13 @@ function renderNotasConducta(){
     ${(base && !docs.some(d=>d.id===currentUser.id) && !isAdmin(currentUser)) ? `<button class="btn btn-primary" id="cond_btn_agregar" onclick="condAgregarDocente('${esc(grado)}','${currentUser.id}')" title="Si das clases en este grado, aparecerá tu columna para poner tus notas">➕ Agregarme en este grado</button>` : ''}
     ${(esAdm && base) ? `<div class="field"><label>Agregar docente a esta tabla</label>
       <select onchange="condAgregarDocente('${esc(grado)}', this.value)"><option value="">— Elegir —</option>
-        ${docentesParaImportar(grado).filter(d=>!docs.some(x=>x.id===d.id)).map(d=>`<option value="${d.id}">${esc(nombreDocenteVista(d))}</option>`).join('')}</select></div>` : ''}
-    ${base ? `<button class="btn btn-primary" id="cond_btn_guardar" onclick="guardarCambiosManual()">💾 Guardar cambios</button>` : ''}
+        ${docentesParaImportar(grado).filter(d=>!docs.some(x=>x.id===d.id)).map(d=>`<option value="${d.id}">${esc(nombreDocenteVista(d))}</option>`).join('')}</select></div>
+    <div class="field"><label>Quitar docente de esta tabla</label>
+      <select onchange="condQuitarDocente('${esc(grado)}', this.value)"><option value="">— Elegir —</option>
+        ${docs.filter(d=>!d._baja).map(d=>`<option value="${d.id}">${esc(nombreDocenteVista(d))}</option>`).join('')}</select></div>` : ''}
     <button class="btn" id="cond_btn_pdf" onclick="verNotasConductaPDF('${esc(grado)}',${periodo})">📄 Ver y descargar PDF</button>
     ${(esAdm && base && condExcelGrado(grado)) ? `<button class="btn" id="cond_btn_excel" onclick="viewState.condImpAbierto=true; render(); setTimeout(()=>{ const e=document.getElementById('cond_import'); if(e) e.scrollIntoView({behavior:'smooth', block:'center'}); }, 100);">⬆ Cargar notas del Excel (período I)</button>` : ''}
   </div>
-  ${(base && pendientes.length>0) ? `<div class="note" style="background:#fff7dc; border:1px solid #e0c36a; color:#7a5a00; font-weight:700;">⚠ Tienes cambios sin guardar</div>` : ''}
   <div class="period-tabs">
     ${[1,2,3,4].map(p=>`<div class="period-tab ${periodo==p?'active':''}" onclick="setPref('condPer', ${p})">Período ${p}</div>`).join('')}
   </div>
@@ -7616,7 +7639,7 @@ function renderNotasConducta(){
   <table class="ledger-table" style="min-width:${360+docs.length*90}px;">
     <thead><tr>
       <th ${th}>N°</th><th ${th}>Estudiante</th>
-      ${docs.map(d=>`<th ${th}>${esc(nombreDocenteVista(d))}${(esAdm && base && !d._baja && !(d.asignaciones||[]).some(a=>a.grado===grado) && ((condDatos().docentes||{})[grado+'|'+d.id]===1) && !estudiantes.some(e=>[1,2,3,4].some(pp=>condNota(e.id,pp,d.id)!==null))) ? ` <a href="javascript:void(0)" title="Quitar esta columna" onclick="condQuitarDocente('${esc(grado)}','${d.id}')" style="color:#fff; margin-left:4px;">×</a>` : ''}</th>`).join('')}
+      ${docs.map(d=>`<th ${th}>${esc(nombreDocenteVista(d))}</th>`).join('')}
       <th ${th}>Promedio</th><th ${th}>Reportes</th><th ${th}>Observaciones</th>
     </tr></thead>
     <tbody>
