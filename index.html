@@ -1169,7 +1169,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-04-1345';
+const APP_VERSION = '2026-12-04-1415';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -4839,7 +4839,7 @@ function vistaPreviaClave(){ revisarCambioClave(true); }
 function vistaPreviaAviso(){ if(document.getElementById('aviso_live')) return; const t=Date.now(); mostrarChatAviso({id:'previa', deId:'x', deNombre:'Dirección', para:[currentUser.id,'y'], texto:'Reunión en 5 minutos en la dirección. (Este es un aviso de ejemplo.)', ts:t-60000, respuestas:[{id:'r1', deId:'y', deNombre:'Otra maestra', texto:'Enterada, ya voy para allá.', ts:t-30000}]}, true); }
 function vistaPreviaPausa(){ if(document.getElementById('pausa_cuenta') || document.getElementById('pausa_live')) return; iniciarCuentaPausa('Volveremos en unos minutos. (Mensaje de ejemplo.)', true); }
 function renderVistaPrevia(){
-  if(!currentUser || sesionEstudiante || !puedeCambiarVista(currentUser)) return '';
+  if(!currentUser || sesionEstudiante || !puedeCambiarVista(currentUser) || propEnVistaDocente(currentUser)) return '';
   return `<div class="card" id="vp_card" style="margin-bottom:18px;">
     <h3 style="margin:0 0 4px;">👁 Ver como docente</h3>
     <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">Mira lo que ven los docentes, sin cambiar nada. Es solo una vista previa: no se guarda ninguna contraseña, aceptación ni aviso.</p>
@@ -5721,7 +5721,7 @@ const ASIS_MOTIVOS_A = ['Enfermedad','Asunto familiar','Viaje','Transporte','Sin
 const ASIS_MOTIVOS_J = ['Cita médica','Enfermedad','Asunto familiar','Viaje','Transporte','Permiso de la escuela','Otro'];
 const ASIS_COD = {P:'Presente', T:'Tardía', A:'Ausente sin justificación', J:'Ausente justificado'};
 function asisDatos(){ if(!DB.asistencia) DB.asistencia = {}; const a = DB.asistencia; a.reg = a.reg||{}; a.mot = a.mot||{}; a.libre = a.libre||{}; a.obs = a.obs||{}; a.retiros = a.retiros||{}; a.horarios = a.horarios||{}; return a; }
-function asisPuede(){ return !!currentUser && puedeCambiarVista(currentUser); }
+function asisPuede(){ return !!currentUser && puedeCambiarVista(currentUser) && !propEnVistaDocente(currentUser); }
 function asisSumaDias(iso, n){ const d = new Date(iso+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
 function asisDiaSemana(iso){ return new Date(iso+'T00:00:00Z').getUTCDay(); }   // 0 dom ... 6 sáb
 function asisFechaCorta(iso){
@@ -10723,6 +10723,7 @@ function renderPanel(){
     ${(navAllowed('seguimiento') && !canManageAcademicData(currentUser)) ? `<button class="btn btn-primary" onclick="goTo('seguimiento')">📋 Mi seguimiento</button>` : ''}
     ${puedeCambiarVista(currentUser) && !propEnVistaDocente(currentUser) ? `<button class="btn" onclick="verMensajeNavidad()">🎄 Ver mensaje navideño</button>` : ''}
   </div>
+  ${(navAllowed('seguimiento') && !canManageAcademicData(currentUser)) ? `<div class="card" style="margin-bottom:18px;cursor:pointer;" onclick="goTo('seguimiento')"><h3 style="margin:0 0 4px;">📋 Mi seguimiento</h3><p style="margin:0 0 10px;color:var(--muted);font-size:14px;">Mira si tus hojas de tareas y calificaciones están al día.</p><button class="btn btn-primary">Abrir mi seguimiento</button></div>` : ''}
   ${renderAprobarBienvenidas()}
   ${renderControlPausa()}
   ${renderVistaPrevia()}
