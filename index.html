@@ -264,6 +264,7 @@
     border:1px solid var(--line-strong); background:#fff; }
   .estado-sel.estado-entregada{ background:var(--primary-light); color:var(--primary-dark); }
   .estado-sel.estado-tardia{ background:var(--gold-light); color:#7A5A1C; }
+  .estado-sel.estado-incompleta{ background:#FFE9C7; color:#8A4B00; }
   .estado-sel.estado-no{ background:var(--red-light); color:var(--red); }
   .clave-actual{ display:flex; align-items:center; gap:4px; font-family:'JetBrains Mono',monospace;
     font-size:12.5px; color:var(--primary-dark); margin-bottom:5px; }
@@ -1168,7 +1169,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-04-1135';
+const APP_VERSION = '2026-12-04-1330';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -1245,6 +1246,10 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
+  {v:'2026-12-04-1200', items:[
+    {t:'Mi seguimiento', x:'Ahora tienes el panel "Mi seguimiento": ahí ves qué le falta a tu Hoja de tareas (llenarla, ponerle fechas) y qué estudiantes te faltan por calificar. Solo ves el tuyo.', panel:'seguimiento', target:'.period-tabs', para:'todos'},
+    {t:'Estado "Incompleta"', x:'En las tareas hay un estado nuevo: "Incompleta". Y si pones 10 o 20 de nota, la tarea se marca sola como "No entregada".', panel:'calificaciones', para:'todos'}
+  ]},
   {v:'2026-12-04-0710', items:[
     {t:'Descargar las notas de conducta', x:'En Notas de conducta ahora puedes ver el documento y descargarlo en PDF.', panel:'reportes', prefs:{condTab:'notas'}, target:'#cond_btn_pdf', para:'todos'}
   ]},
@@ -1255,7 +1260,7 @@ const NOVEDADES = [
   {v:'2026-11-02-1850', items:[
     {t:'Ver como docente', x:'En el Panel principal hay una tarjeta para ver, como lo ven los docentes, los términos y condiciones, el cambio de contraseña, un aviso y la pantalla de mantenimiento. Es solo una vista previa: no guarda nada.', panel:'panel', target:'#vp_card', para:'mantenimiento'},
     {t:'Contraseña propia', x:'Si tu contraseña era la que se entrega al inicio, al entrar te pedimos crear una propia, con mínimo 6 caracteres: números, mayúscula, minúscula y un carácter especial.', panel:'panel', target:'#mi_clave_card', para:'todos'},
-    {t:'Pausar la plataforma', x:'En el Panel principal puedes pausar la plataforma para todos, menos para Dirección y Mantenimiento, mientras haces cambios. Escribe un mensaje, toca "Pausar para todos" y, cuando termines, "Reanudar".', panel:'panel', target:'#pausa_card', para:'mantenimiento'},
+    {t:'Pausar la plataforma', x:'Solo Mantenimiento puede pausar la plataforma para todos, menos para Dirección y Mantenimiento, mientras haces cambios. Escribe un mensaje, toca "Pausar para todos" y, cuando termines, "Reanudar".', panel:'panel', target:'#pausa_card', para:'mantenimiento'},
     {t:'Avisos momentáneos', x:'En el Panel principal puedes escribir un aviso corto y mandarlo a las personas que estén conectadas en ese momento. Verás la lista de quién está conectado y marcas a una, a varias o a todas. Les aparece en una ventana y desaparece cuando lo leen o a los 10 minutos.', panel:'panel', target:'#av_card', para:'admin'}
   ]},
   {v:'2026-11-02-1340', items:[
@@ -4028,6 +4033,7 @@ async function removeActividad(grado, asigId, actId){
 const ESTADOS = {
   entregada: {nombre:'Entregada', pill:'pill-primary'},
   tardia:    {nombre:'Entrega tardía', pill:'pill-gold'},
+  incompleta:{nombre:'Incompleta', pill:'pill-gold'},
   no:        {nombre:'No entregada', pill:'pill-rojo'}
 };
 function getNombreRubro(grado, asigId, key, periodo){
@@ -4623,7 +4629,7 @@ function exentoPausa(u){
   if(u.tipo==='propietaria' || u.tipo==='propietario') return true;
   return u.tipo==='admin' && (u.dominio==='direccion' || /mantenimiento/i.test(String(u.dominioNombre||'')+' '+String(u.cargo||'')));
 }
-function puedeGestionarPausa(){ return !!currentUser && !sesionEstudiante && exentoPausa(currentUser); }
+function puedeGestionarPausa(){ return !!currentUser && !sesionEstudiante && puedeCambiarVista(currentUser) && !propEnVistaDocente(currentUser); }   // solo Mantenimiento pausa/reanuda
 function mostrarPausa(mensaje, previa){
   previa = (previa === true);
   if(!previa) PAUSA_PUBLICA = {activa:true, mensaje: mensaje||''};
@@ -6615,12 +6621,13 @@ const NAV_ITEMS = [
   {id:'bitacora', label:'Bitácora del sistema'},
   {id:'personalizar', label:'Personalizar'},
 ];
+function navLabel(n){ return (n.id==='seguimiento' && !canManageAcademicData(currentUser)) ? 'Mi seguimiento' : n.label; }
 function navAllowed(id){
   if(id==='asistencia' || id==='horarios') return asisPuede();
   if(id==='bitacora') return canManageAcademicData(currentUser);
   if(id==='personalizar') return canManageAcademicData(currentUser) || puedePersonalizarMensajes(currentUser);
   if(id==='docentes') return canManageAcademicData(currentUser);
-  if(id==='seguimiento') return canManageAcademicData(currentUser);
+  if(id==='seguimiento') return canManageAcademicData(currentUser) || (!sesionEstudiante && ((currentUser.asignaciones||[]).length>0 || propEnVistaDocente(currentUser)));   // cada docente ve solo el suyo
   if(id==='boletas' && gradosBoleta(currentUser).length===0) return false;   // solo Dirección y orientadores
   if(PANELES.some(p=>p.id===id)) return puedeVerPanel(currentUser, id);
   return true;
@@ -6639,7 +6646,7 @@ function renderLayout(){
       <div class="nav-list">
         ${nav.map(n=>{
           const contador = PANELES_NOTIFICABLES.some(p=>p.id===n.id) ? contadorPanelDocente(n.id) : 0;
-          return `<div class="nav-item ${currentView===n.id?'active':''}" onclick="goTo('${n.id}')"><span class="nav-dot"></span>${esc(n.label)}${contador>0?`<span class="nav-badge">${contador>99?'99+':contador}</span>`:''}</div>`;
+          return `<div class="nav-item ${currentView===n.id?'active':''}" onclick="goTo('${n.id}')"><span class="nav-dot"></span>${esc(navLabel(n))}${contador>0?`<span class="nav-badge">${contador>99?'99+':contador}</span>`:''}</div>`;
         }).join('')}
       </div>
       <div class="sidebar-footer">
@@ -6837,7 +6844,7 @@ function renderLayoutEstudiante(){
           let contador = 0;
           if(n.id==='alertas') contador = contarAlertasEstudiante(est);
           else if(n.id==='mensajes') contador = contarMensajesNoLeidos(est.id);
-          return `<div class="nav-item ${currentView===n.id?'active':''}" onclick="goTo('${n.id}')"><span class="nav-dot"></span>${esc(n.label)}${contador>0?`<span class="nav-badge">${contador>99?'99+':contador}</span>`:''}</div>`;
+          return `<div class="nav-item ${currentView===n.id?'active':''}" onclick="goTo('${n.id}')"><span class="nav-dot"></span>${esc(navLabel(n))}${contador>0?`<span class="nav-badge">${contador>99?'99+':contador}</span>`:''}</div>`;
         }).join('')}
         <div class="nav-item ${currentView==='soporte'?'active':''}" onclick="goTo('soporte')"><span class="nav-dot"></span>Reportar un problema</div>
       </div>
@@ -6953,7 +6960,7 @@ function renderSincronizacionEstudiante(){
   ${disponibles.length===0
     ? `<div class="card"><p class="empty">Todavía no tienes ningún panel habilitado. Consulta con tu escuela.</p></div>`
     : `<div class="card"><p class="card-title">Puedes revisar</p>
-        <div class="tag-row">${disponibles.map(n=>`<span class="pill pill-blue" style="cursor:pointer;" onclick="goTo('${n.id}')">${esc(n.label)}</span>`).join('')}</div>
+        <div class="tag-row">${disponibles.map(n=>`<span class="pill pill-blue" style="cursor:pointer;" onclick="goTo('${n.id}')">${esc(navLabel(n))}</span>`).join('')}</div>
       </div>`}
   <div class="page-head" style="margin-top:34px;">
     <p class="page-eyebrow">Mi acceso</p>
@@ -10680,7 +10687,7 @@ function renderInicioMosaico(){
   const saludo = hora<12 ? 'Buenos días' : (hora<19 ? 'Buenas tardes' : 'Buenas noches');
   const tiles = NAV_ITEMS.filter(n=>n.id!=='panel' && navAllowed(n.id)).map(n=>{
     const c = PANELES_NOTIFICABLES.some(p=>p.id===n.id) ? contadorPanelDocente(n.id) : 0;
-    return `<div class="im-tile" onclick="goTo('${n.id}')">${c>0?`<i>${c>99?'99+':c}</i>`:''}<u>${INICIO_ICONOS[n.id]||'•'}</u><span>${esc(n.label)}</span></div>`;
+    return `<div class="im-tile" onclick="goTo('${n.id}')">${c>0?`<i>${c>99?'99+':c}</i>`:''}<u>${INICIO_ICONOS[n.id]||'•'}</u><span>${esc(navLabel(n))}</span></div>`;
   }).join('');
   return `<div class="inicio-mosaico">
     <div class="im-top">
@@ -12360,7 +12367,8 @@ function segPeriodoActual(){
 }
 function renderSeguimientoDocentes(){
   const periodoSeg = Number(getPref('segPer', 0)) || segPeriodoActual();
-  const docentes = DB.docentes.filter(d=>!esPropietario(d) && (d.asignaciones||[]).length>0)
+  const soloMio = !canManageAcademicData(currentUser);   // un docente ve solamente su propio seguimiento
+  const docentes = DB.docentes.filter(d=>soloMio ? d.id===currentUser.id : (!esPropietario(d) && (d.asignaciones||[]).length>0))
     .slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
   const filas = docentes.map(d=>({docente:d, ev: evaluarDocenteSeguimiento(d, periodoSeg)}));
   const pill = (pendiente) => pendiente
@@ -12372,10 +12380,10 @@ function renderSeguimientoDocentes(){
   return `
   <div class="page-head">
     <p class="page-eyebrow">Dirección</p>
-    <h1 class="page-title">Seguimiento de docentes</h1>
+    <h1 class="page-title">${soloMio?'Mi seguimiento':'Seguimiento de docentes'}</h1>
     <p class="page-desc">De lo que ya debería estar cargado, quién tiene su Hoja de tareas llena y quién ya puso las notas. Se revisa un período a la vez: elige el período abajo. Hoja de tareas: Pendiente si todavía aparece lo genérico, Pendiente de fecha si ya la subió pero faltan fechas, y Al día si está completa. En Calificaciones, el Detalle dice qué falta calificar.</p>
   </div>
-  ${renderFechasPeriodosCard()}
+  ${soloMio?'':renderFechasPeriodosCard()}
   <div class="period-tabs">
     ${[1,2,3,4].map(p=>`<div class="period-tab ${periodoSeg===p?'active':''}" onclick="setPref('segPer', ${p})">Período ${p}</div>`).join('')}
   </div>
@@ -12389,13 +12397,13 @@ function renderSeguimientoDocentes(){
       <tbody>
         ${filas.length===0?`<tr><td colspan="5" class="empty">No hay docentes con asignaturas asignadas.</td></tr>`:''}
         ${filas.map(({docente:d, ev})=>{
-          const abierto = viewState.segDocAbierto === d.id;
+          const abierto = soloMio || viewState.segDocAbierto === d.id;
           return `<tr>
             <td><b>${esc(d.nombre)}</b></td>
             <td style="font-size:12px;">${ev.asignaciones.map(a=>esc(a.grado)+' · '+esc(a.asignaturaNombre)).join('<br>')}</td>
             <td>${pillHoja(ev.hojaEstado)}</td>
             <td>${pill(ev.califPendiente)}</td>
-            <td><button class="icon-btn" onclick="viewState.segDocAbierto = viewState.segDocAbierto==='${d.id}'?null:'${d.id}'; render();">${abierto?'Cerrar':'Detalle'}</button></td>
+            <td>${soloMio?'':`<button class="icon-btn" onclick="viewState.segDocAbierto = viewState.segDocAbierto==='${d.id}'?null:'${d.id}'; render();">${abierto?'Cerrar':'Detalle'}</button>`}</td>
           </tr>
           ${abierto?`<tr><td colspan="5" style="background:var(--panel-2);">
             <table>
@@ -12457,7 +12465,7 @@ function cuentasRepetidas(){
   return out;
 }
 function renderCuentasRepetidas(){
-  if(!currentUser || !(isAdmin(currentUser) || esPropietario(currentUser))) return '';
+  if(!currentUser || propEnVistaDocente(currentUser) || !(isAdmin(currentUser) || esPropietario(currentUser))) return '';
   const r = cuentasRepetidas(); if(!r.length) return '';
   return `<div class="card" id="rep_card" style="border-left:4px solid #d62839;">
     <p class="card-title">🔗 Cuentas repetidas</p>
@@ -14038,6 +14046,7 @@ function renderTareas(){
         <option value="">Todos</option>
         <option value="entregada" ${filtro.estado==='entregada'?'selected':''}>Entregada</option>
         <option value="tardia" ${filtro.estado==='tardia'?'selected':''}>Entrega tardía</option>
+        <option value="incompleta" ${filtro.estado==='incompleta'?'selected':''}>Incompleta</option>
         <option value="no" ${filtro.estado==='no'?'selected':''}>No entregada</option>
       </select>
     </div>`:''}
@@ -16796,6 +16805,7 @@ function renderCalificaciones(){
                    <option value="">Estado…</option>
                    <option value="entregada" ${estado==='entregada'?'selected':''}>Entregada</option>
                    <option value="tardia" ${estado==='tardia'?'selected':''}>Entrega tardía</option>
+                   <option value="incompleta" ${estado==='incompleta'?'selected':''}>Incompleta</option>
                    <option value="no" ${estado==='no'?'selected':''}>No entregada</option>
                  </select>`
               : (estado?`<span class="pill ${ESTADOS[estado].pill}">${ESTADOS[estado].nombre}</span>`:'<span class="mono">—</span>');
@@ -16807,6 +16817,7 @@ function renderCalificaciones(){
                    <option value="">Estado…</option>
                    <option value="entregada" ${estado==='entregada'?'selected':''}>Entregada</option>
                    <option value="tardia" ${estado==='tardia'?'selected':''}>Entrega tardía</option>
+                   <option value="incompleta" ${estado==='incompleta'?'selected':''}>Incompleta</option>
                    <option value="no" ${estado==='no'?'selected':''}>No entregada</option>
                  </select>`
               : (estado?`<span class="pill ${ESTADOS[estado].pill}">${ESTADOS[estado].nombre}</span>`:'<span class="mono">—</span>');
@@ -17455,9 +17466,15 @@ async function updateComp(estId, asigId, periodo, comp, value){
   const idEstado = esActividad ? comp.slice(4) : comp;
   const ek = estId+'|'+asigId+'|'+periodo+'|'+idEstado;
   const autoEntregada = v!==null && v>70 && tieneEstado && !getEstado(estId, asigId, periodo, idEstado);
+  /* Una nota de 10 o de 20 en una entrega con estado se marca sola como "No entregada" */
+  const autoNo = v!==null && (v===10 || v===20) && tieneEstado && getEstado(estId, asigId, periodo, idEstado)!=='no';
   if(autoEntregada){
     if(!DB.estados) DB.estados = {};
     DB.estados[ek] = 'entregada';
+  }
+  if(autoNo){
+    if(!DB.estados) DB.estados = {};
+    DB.estados[ek] = 'no';
   }
   render();
   commit(doc=>{
@@ -17467,6 +17484,10 @@ async function updateComp(estId, asigId, periodo, comp, value){
     if(autoEntregada){
       if(!doc.estados) doc.estados = {};
       if(!doc.estados[ek]) doc.estados[ek] = 'entregada';
+    }
+    if(autoNo){
+      if(!doc.estados) doc.estados = {};
+      doc.estados[ek] = 'no';
     }
   });
 }
