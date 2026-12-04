@@ -1168,7 +1168,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-04-1115';
+const APP_VERSION = '2026-12-04-1135';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -12245,12 +12245,14 @@ function guardarFechasPeriodos(){
 }
 function evaluarAsignacionSeguimiento(grado, asigId, soloPeriodo){
   const hoy = hoyISO();
-  const estudiantesGrado = DB.estudiantes.filter(e=>e.grado===grado);
+  let estudiantesGrado = [];
   let huboFilasPasadas = false, califPendiente = false;
   let filasPendHoja = 0, filasPendCalif = 0, filasTotal = 0, filasSinFecha = 0, huboPeriodoEnCurso = false;
   const faltaCalif = [], sinFechaDet = [];
   for(let periodo=1; periodo<=(DB.config.periodos||4); periodo++){
     if(soloPeriodo && periodo!==soloPeriodo) continue;
+    /* Solo los estudiantes que están en ese período (los que ya se retiraron no cuentan) */
+    estudiantesGrado = estudiantesDelGrado(grado, periodo);
     const hoja = getHoja(grado, asigId, periodo);
     const filasT = filasTarea(grado, asigId, periodo);
     const filasI = filasIntegradora(grado, asigId, periodo);
