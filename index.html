@@ -1169,7 +1169,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-04-1530';
+const APP_VERSION = '2026-12-04-1600';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -12416,7 +12416,13 @@ function renderSeguimientoDocentes(){
                   <td>${esc(a.grado)}</td>
                   <td>${esc(a.asignaturaNombre)}</td>
                   <td>${a.huboPeriodoEnCurso ? pillHoja(a.hojaEstado) + (a.hojaEstado==='pendiente'?` <span class="nota-chica">(${a.filasPendHoja} de ${a.filasTotal} filas sin llenar)</span>`:(a.hojaEstado==='fecha'?` <span class="nota-chica">(${a.filasSinFecha} de ${a.filasTotal} sin fecha)</span><div class="nota-chica" style="margin-top:4px;"><b>Sin fecha:</b> ${a.sinFechaDet.map(esc).join(' · ')}</div>`:'')) : '<span class="pill pill-muted">Todavía no arranca el período</span>'}</td>
-                  <td>${a.huboFilasPasadas ? (a.califPendiente ? '<span class="pill pill-rojo">Pendiente</span>' + (a.califPorHoja ? ' <span class="nota-chica">Falta llenar la Hoja de tareas.</span>' : '<div class="nota-chica" style="margin-top:4px;"><b>Falta calificar:</b>'+a.faltaCalif.map(x=>'<div style="margin-top:4px;"><b>'+esc(x.titulo)+'</b><br>'+(x.faltan.length===x.total?'Faltan todos los estudiantes ('+x.total+')':esc(x.faltan.join(' · '))+' <i>('+x.faltan.length+' de '+x.total+')</i>')+'</div>').join('')+'</div>') : '<span class="pill pill-primary">Al día</span>') : '<span class="pill pill-muted">Sin fechas vencidas</span>'}</td>
+                  <td>${(()=>{
+                    const noRev = a.filasSinFecha>0 ? '<div class="nota-chica" style="margin-top:6px;"><span class="pill pill-gold">No se pudo revisar</span><br>Sin fecha de revisión: '+a.sinFechaDet.map(esc).join(' · ')+'</div>' : '';
+                    if(a.huboFilasPasadas){
+                      return (a.califPendiente ? '<span class="pill pill-rojo">Pendiente</span>' + (a.califPorHoja ? ' <span class="nota-chica">Falta llenar la Hoja de tareas.</span>' : '<div class="nota-chica" style="margin-top:4px;"><b>Falta calificar:</b>'+a.faltaCalif.map(x=>'<div style="margin-top:4px;"><b>'+esc(x.titulo)+'</b><br>'+(x.faltan.length===x.total?'Faltan todos los estudiantes ('+x.total+')':esc(x.faltan.join(' · '))+' <i>('+x.faltan.length+' de '+x.total+')</i>')+'</div>').join('')+'</div>') : '<span class="pill pill-primary">Al día</span>') + noRev;
+                    }
+                    return a.filasSinFecha>0 ? noRev : '<span class="pill pill-muted">Sin fechas vencidas</span>';
+                  })()}</td>
                   <td><button class="icon-btn" onclick="irAHojaDocente('${esc(a.grado)}','${a.asignaturaId}','${d.id}', ${periodoSeg})">Ir a su hoja</button><br><button class="icon-btn" onclick="irACalificarDocente('${esc(a.grado)}','${a.asignaturaId}',${periodoSeg},'${d.id}')">Ir a calificar</button></td>
                 </tr>`).join('')}
               </tbody>
