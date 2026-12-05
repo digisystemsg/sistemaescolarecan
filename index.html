@@ -303,6 +303,53 @@
   .saludo-grande{ font-family:'Fraunces',serif; font-size:26px; font-weight:600;
     letter-spacing:-.01em; color:var(--gold); text-transform:none; margin:0 0 4px; }
   .page-desc{ color:var(--muted); font-size:14px; margin:6px 0 0; max-width:640px; }
+  /* ===== Teléfono: vistas sencillas ===== */
+  .cm-sel{ margin:0 0 12px; }
+  .cm-sel select{ width:100%; font-size:16px; font-weight:700; padding:12px; border:1.5px solid var(--navy,#12296b); border-radius:12px; background:#fff; }
+  .cm-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; background:#fff; border-bottom:1px solid var(--line); padding:9px 12px; }
+  .cm-row .cm-n{ font-size:14.5px; font-weight:600; flex:1; min-width:0; line-height:1.25; }
+  .cm-row .cm-n small{ display:block; font-weight:400; color:var(--muted); font-size:12px; margin-top:2px; }
+  .cm-row input.score-input, .cm-row input.cond-input{ width:68px; height:40px; font-size:17px; font-weight:700; text-align:center; }
+  .cm-lista{ border:1px solid var(--line); border-radius:12px; overflow:hidden; margin-bottom:12px; }
+  .cm-tabs{ display:flex; border:1.5px solid #12296b; border-radius:12px; overflow:hidden; margin:0 0 12px; font-weight:700; font-size:14px; text-align:center; }
+  .cm-tabs div{ flex:1; padding:10px 6px; color:#12296b; cursor:pointer; }
+  .cm-tabs div.on{ background:#12296b; color:#fff; }
+  .cm-chips{ display:flex; gap:6px; overflow-x:auto; padding:2px 0 10px; margin:0 -2px; -webkit-overflow-scrolling:touch; }
+  .cm-chip{ flex:0 0 auto; padding:8px 13px; border-radius:18px; border:1.5px solid #c5cde3; background:#fff; font-size:13.5px; font-weight:700; white-space:nowrap; cursor:pointer; }
+  .cm-chip.on{ background:#12296b; color:#fff; border-color:#12296b; }
+  .cm-card{ background:#fff; border:1px solid var(--line); border-radius:14px; padding:10px 12px; margin-bottom:10px; }
+  .cm-card .cm-t{ font-weight:800; font-size:15px; margin-bottom:6px; }
+  .cm-kv{ display:flex; justify-content:space-between; padding:3px 0; font-size:14px; }
+  .cm-prom{ border-top:2px solid #12296b; margin-top:5px; padding-top:6px; font-weight:800; color:#12296b; }
+  .cm-estado{ margin-top:6px; }
+  .cm-estado select{ width:100%; font-size:13.5px; }
+  .hj-m{ background:#fff; border:1px solid var(--line); border-radius:14px; padding:10px 12px; margin-bottom:10px; }
+  .hj-m h4{ margin:0 0 6px; font-size:15px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .hj-m label{ display:block; font-size:11.5px; color:var(--muted); font-weight:700; text-transform:uppercase; margin:8px 0 3px; }
+  .hj-m input, .hj-m textarea{ width:100%; box-sizing:border-box; font-size:15px; }
+  .hj-m .hj-crit{ display:flex; gap:6px; align-items:center; margin-bottom:4px; }
+  .hj-m .hj-crit input:first-child{ flex:1; }
+  .hj-m .hj-crit input.hj-peso-m{ width:64px; text-align:center; }
+  .as-bm{ width:36px; height:36px; border-radius:50%; border:1.5px solid #c5cde3; background:#fff; font-weight:800; font-size:14px; color:#889; padding:0; cursor:pointer; }
+  .as-bm.on.as-P{ background:#2e9b5a; border-color:#2e9b5a; color:#fff; }
+  .as-bm.on.as-T{ background:#e0a21c; border-color:#e0a21c; color:#fff; }
+  .as-bm.on.as-J{ background:#3b7be0; border-color:#3b7be0; color:#fff; }
+  .as-bm.on.as-A{ background:#d0393e; border-color:#d0393e; color:#fff; }
+  .as-leg{ display:flex; justify-content:space-between; gap:4px; margin:0 0 8px; font-size:11.5px; color:#445; font-weight:700; flex-wrap:wrap; }
+  .as-leg i{ display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:3px; vertical-align:-1px; }
+  @media(max-width:760px){
+    table.t-tarjetas{ display:block; width:100%; min-width:0 !important; zoom:1 !important; }
+    table.t-tarjetas thead{ display:none; }
+    table.t-tarjetas tbody{ display:block; }
+    table.t-tarjetas tr{ display:block; background:#fff; border:1px solid var(--line); border-radius:14px; padding:8px 12px; margin:0 0 10px; }
+    table.t-tarjetas td{ display:block; border:0 !important; padding:4px 0 !important; width:auto !important; min-width:0 !important; text-align:left !important; font-size:14px; }
+    table.t-tarjetas td[data-l]::before{ content:attr(data-l); display:block; font-size:11px; font-weight:700; text-transform:uppercase; color:var(--muted); margin-top:4px; }
+    table.t-tarjetas td.empty{ text-align:center !important; }
+    table.t-tarjetas td:empty{ display:none; }
+    .table-wrap:has(> table.t-tarjetas){ overflow:visible !important; }
+    td > table.t-tarjetas{ zoom:1 !important; }
+  }
+
 
   /* ---------- GENERIC ---------- */
   .card{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:20px 22px; margin-bottom:18px;}
@@ -1169,7 +1216,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-04-1630';
+const APP_VERSION = '2026-12-05-1015';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -2169,7 +2216,37 @@ function asegurarUsuariosDocentes(){
 }
 
 /* Aplica el cambio en pantalla al instante y lo encola para guardarlo. */
+function esMovil(){ try{ return window.matchMedia('(max-width:760px)').matches; }catch(e){ return false; } }
+(function(){
+  let _m = null;
+  window.addEventListener('resize', function(){
+    const n = esMovil();
+    if(_m===null){ _m = n; return; }
+    if(n!==_m){ _m = n; try{ if(typeof currentUser!=='undefined' && currentUser) render(); }catch(e){} }
+  });
+})();
+/* En el teléfono, las tablas anchas de Seguimiento y Reportes se muestran como tarjetas */
+function tablasATarjetas(){
+  if(!esMovil()) return;
+  if(['seguimiento','reportes'].indexOf(currentView)<0) return;
+  document.querySelectorAll('#app .main table, #app .content table, #app table').forEach(t=>{
+    if(t.closest('.pdf_cond_pag') || t.classList.contains('t-tarjetas')) return;
+    const ths = t.querySelectorAll(':scope > thead th');
+    if(!ths.length) return;
+    t.classList.add('t-tarjetas');
+    const rot = Array.from(ths).map(h=>h.textContent.trim());
+    t.querySelectorAll(':scope > tbody > tr').forEach(tr=>{
+      Array.from(tr.children).forEach((td,i)=>{ if(td.tagName==='TD' && rot[i] && !td.hasAttribute('colspan')) td.setAttribute('data-l', rot[i]); });
+    });
+  });
+}
+function commitPermitido(){
+  if(!esRegAcademico(currentUser)) return true;
+  const st = String((new Error()).stack || '');
+  return /\b(asis(?!Hor)\w*|revisarTerminos|revisarCambioClave|avisoMarcarLeido|registrar|registrarVista|cambiarMiClave|quitarMiClave)\b/.test(st);
+}
 function commit(mutador){
+  if(!commitPermitido()){ try{ showToast('Tu perfil es solo de vista: aquí no puedes cambiar ni agregar datos.'); }catch(e){} return; }
   mutador(docActual());
   pendientes.push(mutador);
   // En Hojas de tareas y Calificaciones el guardado es manual: el cambio
@@ -5117,6 +5194,7 @@ function render(){
     app.innerHTML = sesionEstudiante ? renderLayoutEstudiante() : renderLayout();
     if(sesionEstudiante && currentView === 'credencial') cargarCredencialEstudianteEnPantalla();
     try{ actualizarBadgeApp(); }catch(eB){}
+    try{ tablasATarjetas(); }catch(eT){}
     activarOrtografia();
     try{ revisarNovedades(); }catch(eN){}
   }catch(e){
@@ -5728,7 +5806,9 @@ const ASIS_MOTIVOS_A = ['Enfermedad','Asunto familiar','Viaje','Transporte','Sin
 const ASIS_MOTIVOS_J = ['Cita médica','Enfermedad','Asunto familiar','Viaje','Transporte','Permiso de la escuela','Otro'];
 const ASIS_COD = {P:'Presente', T:'Tardía', A:'Ausente sin justificación', J:'Ausente justificado'};
 function asisDatos(){ if(!DB.asistencia) DB.asistencia = {}; const a = DB.asistencia; a.reg = a.reg||{}; a.mot = a.mot||{}; a.libre = a.libre||{}; a.obs = a.obs||{}; a.retiros = a.retiros||{}; a.horarios = a.horarios||{}; return a; }
-function asisPuede(){ return !!currentUser && puedeCambiarVista(currentUser) && !propEnVistaDocente(currentUser); }
+function esRegAcademico(u){ return !!(u && u.regAcademico && u.tipo==='docente'); }   // perfil "Registro académico y recepción": ve todo, edita solo Asistencia
+function verSeguimientoTodos(u){ return canManageAcademicData(u) || esRegAcademico(u); }
+function asisPuede(){ return !!currentUser && ((puedeCambiarVista(currentUser) && !propEnVistaDocente(currentUser)) || esRegAcademico(currentUser)); }
 function asisSumaDias(iso, n){ const d = new Date(iso+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
 function asisDiaSemana(iso){ return new Date(iso+'T00:00:00Z').getUTCDay(); }   // 0 dom ... 6 sáb
 function asisFechaCorta(iso){
@@ -5776,6 +5856,15 @@ function asisConteoEst(grado, p, estId){
 }
 function asisPorcentaje(c){ return c.total ? (c.A / c.total * 100) : 0; }
 function asisTextoBoleta(c){ return Math.round(asisPorcentaje(c))+'%/'+c.total; }
+/* En la boleta, la inasistencia sale sola de Asistencia: 3° grado en todos los períodos y los demás grados en P3 y P4 */
+function asisEnBoleta(grado, p){ if(p==='final') return false; return /^3\s*[°º]/.test(String(grado||'')) || Number(p)>=3; }
+function inasBoleta(estId, grado, p){
+  const man = (((boletaDatos(estId)||{}).inasistencias)||{})[p] || '';
+  if(!asisEnBoleta(grado, p)) return {texto:man, auto:false};
+  let c = null; try{ c = asisConteoEst(grado, p, estId); }catch(e){}
+  if(!c || !c.total) return {texto:man, auto:false};
+  return {texto:asisTextoBoleta(c), auto:true};
+}
 function asisEstudiantes(grado, p){ return ordenarEstudiantes(estudiantesDelGrado(grado, p), getPref('ordenEst','apellidos')); }
 function asisNombre(e){ return apellidosDe(e)+', '+(typeof nombresDe==='function' ? nombresDe(e) : ''); }
 
@@ -6268,7 +6357,8 @@ function renderAsistencia(){
   if(!grados.length) return head + `<div class="card"><p class="empty">Todavía no hay grados creados.</p></div>`;
   const grado = asisGradoSel(), p = asisPeriodoSel();
   const tab = ['lista','semana','resumen','ausentes','pendientes','retiros','foto','clases'].includes(getPref('asisTab','lista')) ? getPref('asisTab','lista') : 'lista';
-  const tabs = `<div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;">
+  const _TABS = [['lista','Pase de lista'],['semana','Semana'],['resumen','Resumen del período'],['ausentes','Ausentes del día'],['pendientes','Fechas pendientes'],['retiros','Retiros temprano'],['foto','Subir foto de la semana'],['clases','Clases perdidas']];
+  const tabs = esMovil() ? `<div class="cm-sel"><select onchange="setPref('asisTab',this.value)">${_TABS.map(([k,t])=>`<option value="${k}" ${tab===k?'selected':''}>${t}</option>`).join('')}</select></div>` : `<div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;">
     ${[['lista','Pase de lista'],['semana','Semana'],['resumen','Resumen del período'],['ausentes','Ausentes del día'],['pendientes','Fechas pendientes'],['retiros','Retiros temprano'],['foto','Subir foto de la semana'],['clases','Clases perdidas']].map(([k,t])=>`<button class="btn ${tab===k?'btn-primary':''}" onclick="setPref('asisTab','${k}')">${t}</button>`).join('')}</div>`;
   if(tab==='ausentes') return head + tabs + asisAusentesHtml();
   if(tab==='pendientes') return head + tabs + asisPendientesHtml();
@@ -6287,6 +6377,7 @@ function renderAsistencia(){
 }
 function asisSemanaNav(p){
   const ss = asisSemanas(p), i = asisSemanaSel(p);
+  if(esMovil()) return `<div class="cm-sel"><select onchange="setPref('asisSem_${p}',Number(this.value))">${ss.map((sm,k)=>`<option value="${k}" ${k===i?'selected':''}>Semana ${k+1} · ${asisFechaCorta(sm[0])} al ${asisFechaCorta(sm[sm.length-1])}</option>`).join('')}</select></div>`;
   const est = ss.map((s,k)=>`<button class="btn btn-sm ${k===i?'btn-primary':''}" onclick="setPref('asisSem_${p}',${k})">${k+1}</button>`).join('');
   return `<div class="as-sem"><span>Semana:</span>${est}<span class="as-rg">${ss[i] ? asisFechaCorta(ss[i][0])+' al '+asisFechaCorta(ss[i][ss[i].length-1]) : ''}</span></div>`;
 }
@@ -6302,7 +6393,9 @@ function asisListaHtml(grado, p){
   if(libre) return dias + acciones + `<div class="card"><p class="empty">${esc(asisNombreDia(f))} ${asisFechaCorta(f)} marcado sin clases: ${esc(libre)}. No cuenta en los días del período.</p></div>`;
   const filas = ests.map((e,i)=>{
     const m = asisMarca(grado, f, e.id);
-    const btns = ['P','T','A','J'].map(c=>`<button class="as-b ${m===c?'as-'+c+' on':''}" onclick="asisMarcar('${esc(grado)}','${f}','${e.id}','${c}')">${ASIS_COD[c]}</button>`).join('');
+    const btns = esMovil()
+      ? ['P','T','J','A'].map(c=>`<button class="as-bm as-${c} ${m===c?'on':''}" title="${ASIS_COD[c]}" onclick="asisMarcar('${esc(grado)}','${f}','${e.id}','${c}')">${c}</button>`).join('')
+      : ['P','T','A','J'].map(c=>`<button class="as-b ${m===c?'as-'+c+' on':''}" onclick="asisMarcar('${esc(grado)}','${f}','${e.id}','${c}')">${ASIS_COD[c]}</button>`).join('');
     let mot = '';
     if(m==='J'){
       const cur = asisDatos().mot[grado+'|'+f+'|'+e.id] || '';
@@ -6312,7 +6405,8 @@ function asisListaHtml(grado, p){
     return `<div class="as-r"><div class="as-top"><span>${i+1}. ${esc(asisNombre(e))}</span><span class="as-bs">${btns}</span></div>${mot}</div>`;
   }).join('');
   const cuenta = {P:0,T:0,A:0,J:0}; ests.forEach(e=>{ const m = asisMarca(grado,f,e.id); if(m) cuenta[m]++; });
-  return dias + acciones + (filas || '<div class="card"><p class="empty">No hay estudiantes en esta aula.</p></div>') +
+  const leyenda = esMovil() ? `<div class="as-leg"><span><i style="background:#2e9b5a"></i>P Presente</span><span><i style="background:#e0a21c"></i>T Tardía</span><span><i style="background:#3b7be0"></i>J Justificado</span><span><i style="background:#d0393e"></i>A Ausente</span></div>` : '';
+  return dias + acciones + leyenda + (filas || '<div class="card"><p class="empty">No hay estudiantes en esta aula.</p></div>') +
     `<div class="as-resumen-dia">Hoy: ${cuenta.P} presentes · ${cuenta.T} tardías · ${cuenta.A} ausentes sin justificación · ${cuenta.J} ausentes justificados</div>` + (filas ? ASIS_BTN_GUARDAR : '');
 }
 function asisSemanaHtml(grado, p){
@@ -6628,13 +6722,13 @@ const NAV_ITEMS = [
   {id:'bitacora', label:'Bitácora del sistema'},
   {id:'personalizar', label:'Personalizar'},
 ];
-function navLabel(n){ return (n.id==='seguimiento' && !canManageAcademicData(currentUser)) ? 'Mi seguimiento' : n.label; }
+function navLabel(n){ return (n.id==='seguimiento' && !verSeguimientoTodos(currentUser)) ? 'Mi seguimiento' : n.label; }
 function navAllowed(id){
   if(id==='asistencia' || id==='horarios') return asisPuede();
   if(id==='bitacora') return canManageAcademicData(currentUser);
-  if(id==='personalizar') return canManageAcademicData(currentUser) || puedePersonalizarMensajes(currentUser);
+  if(id==='personalizar') return !esRegAcademico(currentUser) && (canManageAcademicData(currentUser) || puedePersonalizarMensajes(currentUser));
   if(id==='docentes') return canManageAcademicData(currentUser);
-  if(id==='seguimiento') return canManageAcademicData(currentUser) || (!sesionEstudiante && ((currentUser.asignaciones||[]).length>0 || propEnVistaDocente(currentUser)));   // cada docente ve solo el suyo
+  if(id==='seguimiento') return verSeguimientoTodos(currentUser) || (!sesionEstudiante && ((currentUser.asignaciones||[]).length>0 || propEnVistaDocente(currentUser)));   // cada docente ve solo el suyo
   if(id==='estudiantes') return false;   // Estudiantes se ve dentro del Panel principal
   if(id==='boletas' && gradosBoleta(currentUser).length===0) return false;   // solo Dirección y orientadores
   if(PANELES.some(p=>p.id===id)) return puedeVerPanel(currentUser, id);
@@ -6642,7 +6736,7 @@ function navAllowed(id){
 }
 
 function renderLayout(){
-  const nav = NAV_ITEMS.filter(n=>navAllowed(n.id) && !(n.id==='seguimiento' && !canManageAcademicData(currentUser)));   // 'Mi seguimiento' se abre desde el Panel principal
+  const nav = NAV_ITEMS.filter(n=>navAllowed(n.id) && !(n.id==='seguimiento' && !verSeguimientoTodos(currentUser)));   // 'Mi seguimiento' se abre desde el Panel principal
   return `
   <div class="layout">
     <div class="sidebar">
@@ -7649,7 +7743,8 @@ function renderNotasConducta(){
     ${[1,2,3,4].map(p=>`<div class="period-tab ${periodo==p?'active':''}" onclick="setPref('condPer', ${p})">Período ${p}</div>`).join('')}
   </div>
   ${docs.length===0 ? `<div class="card"><p class="empty">Ningún docente tiene asignado este grado todavía.</p></div>
-  ${esAdm && base ? renderImportarCondExcel(grado) : ''}` : `
+  ${esAdm && base ? renderImportarCondExcel(grado) : ''}` : (esMovil() && !getPref('condTablaCompleta',false) ? renderCondMovil(grado, periodo, docs, estudiantes, da, esAdm, base) : `
+  ${esMovil() ? `<div class="btn-row" style="margin-bottom:8px;"><button class="btn btn-sm" onclick="setPref('condTablaCompleta', false)">← Volver a la vista sencilla</button></div>` : ''}
   <div class="ledger" id="cond_tabla"><div class="table-wrap">
   <table class="ledger-table" style="min-width:${360+docs.length*90}px;">
     <thead><tr>
@@ -7683,7 +7778,31 @@ function renderNotasConducta(){
     </tbody>
   </table></div></div>
   <p class="nota-chica">${esAdm ? 'Como orientador(a) o administración puedes escribir en todas las columnas.' : 'Solo puedes escribir en tu propia columna.'} Aquí solo aparecen los docentes que dan clases en ${esc(grado)}.</p>
-  ${esAdm && base ? renderImportarCondExcel(grado) : ''}`}`;
+  ${esAdm && base ? renderImportarCondExcel(grado) : ''}`)}`;
+}
+/* Teléfono: se elige quién califica y salen todos los estudiantes con una casilla */
+function renderCondMovil(grado, periodo, docs, estudiantes, da, esAdm, base){
+  let sel = getPref('condColMovil','');
+  if(!docs.some(d=>d.id===sel)) sel = (docs.find(d=>d.id===currentUser.id) || docs[0]).id;
+  const d = docs.find(x=>x.id===sel);
+  const puedo = da(d);
+  const filas = estudiantes.map((e,i)=>{
+    const v = condNota(e.id, periodo, d.id);
+    const bajo = v!==null && v<70;
+    const prom = condPromedio(e.id, periodo);
+    const campo = puedo
+      ? `<input type="text" inputmode="decimal" autocomplete="off" class="score-input cond-input ${bajo?'deficiente':''}" data-est="${e.id}" data-doc="${d.id}" data-periodo="${periodo}" value="${v===null?'':v}" placeholder="—" onchange="setCondNota('${e.id}',${periodo},'${d.id}',this.value)">`
+      : `<span class="mono" style="${bajo?'color:#c00;font-weight:700;':''}">${v===null?'—':v}</span>`;
+    return `<div class="cm-row"><span class="cm-n">${i+1}. ${esc(apellidosDe(e))}, ${esc(nombresDe(e))}<small>Promedio: ${prom===null?'—':prom.toFixed(1)}</small></span>${campo}</div>`;
+  }).join('');
+  return `
+  <div class="cm-sel"><select onchange="setPref('condColMovil', this.value)">
+    ${docs.map(x=>`<option value="${x.id}" ${x.id===sel?'selected':''}>${esc(nombreDocenteVista(x))}${(x.id===currentUser.id)?' (tú)':''}</option>`).join('')}
+  </select></div>
+  <div class="cm-lista" id="cond_tabla">${filas || '<p class="empty" style="padding:12px;">No hay estudiantes en esta aula.</p>'}</div>
+  <p class="nota-chica">${puedo ? 'Escribe la nota junto a cada nombre.' : 'Solo puedes ver esta columna; escribes en la tuya.'}</p>
+  <button class="btn btn-sm" onclick="setPref('condTablaCompleta', true)">Ver tabla completa (promedio, reportes y observaciones)</button>
+  ${esAdm && base ? renderImportarCondExcel(grado) : ''}`;
 }
 
 /* PDF de notas de conducta del grado y período en pantalla: logo a la izquierda, nombre del colegio, título y grado,
@@ -10693,7 +10812,7 @@ function renderInicioMosaico(){
   const aj = DB.ajustes || {};
   const hora = new Date().getHours();
   const saludo = hora<12 ? 'Buenos días' : (hora<19 ? 'Buenas tardes' : 'Buenas noches');
-  const tiles = NAV_ITEMS.filter(n=>n.id!=='panel' && !(n.id==='seguimiento' && !canManageAcademicData(currentUser)) && navAllowed(n.id)).map(n=>{
+  const tiles = NAV_ITEMS.filter(n=>n.id!=='panel' && !(n.id==='seguimiento' && !verSeguimientoTodos(currentUser)) && navAllowed(n.id)).map(n=>{
     const c = PANELES_NOTIFICABLES.some(p=>p.id===n.id) ? contadorPanelDocente(n.id) : 0;
     return `<div class="im-tile" onclick="goTo('${n.id}')">${c>0?`<i>${c>99?'99+':c}</i>`:''}<u>${INICIO_ICONOS[n.id]||'•'}</u><span>${esc(navLabel(n))}</span></div>`;
   }).join('');
@@ -10727,10 +10846,10 @@ function renderPanel(){
   <div style="display:flex; gap:8px; flex-wrap:wrap; margin:-6px 0 16px;">
     ${!appYaInstalada()?`<button class="btn" onclick="instalarApp()">📲 Instalar app</button>`:''}
     <button class="btn" onclick="viewState.modalNotificaciones=true; render();">🔔 Notificaciones${totalNotificacionesDocente()>0?` (${totalNotificacionesDocente()>99?'99+':totalNotificacionesDocente()})`:''}</button>
-    <button class="btn" id="btn_desc_periodo" onclick="abrirDescargaPeriodo()">📥 Descargar período</button>
+    ${esRegAcademico(currentUser) ? '' : `<button class="btn" id="btn_desc_periodo" onclick="abrirDescargaPeriodo()">📥 Descargar período</button>`}
     ${puedeCambiarVista(currentUser) && !propEnVistaDocente(currentUser) ? `<button class="btn" onclick="verMensajeNavidad()">🎄 Ver mensaje navideño</button>` : ''}
   </div>
-  ${(navAllowed('seguimiento') && !canManageAcademicData(currentUser)) ? `<div class="card" style="margin-bottom:18px;"><h3 style="margin:0 0 4px;">📋 Mi seguimiento</h3><p style="margin:0 0 10px;color:var(--muted);font-size:14px;">Mira si tus hojas de tareas y calificaciones están al día.</p><button class="btn btn-primary" onclick="goTo('seguimiento')">Abrir mi seguimiento</button></div>` : ''}
+  ${(navAllowed('seguimiento') && !verSeguimientoTodos(currentUser)) ? `<div class="card" style="margin-bottom:18px;"><h3 style="margin:0 0 4px;">📋 Mi seguimiento</h3><p style="margin:0 0 10px;color:var(--muted);font-size:14px;">Mira si tus hojas de tareas y calificaciones están al día.</p><button class="btn btn-primary" onclick="goTo('seguimiento')">Abrir mi seguimiento</button></div>` : ''}
   ${renderAprobarBienvenidas()}
   ${renderControlPausa()}
   ${renderVistaPrevia()}
@@ -11728,6 +11847,15 @@ function generarUsuarioDocente(nombreCompleto_, exceptoId){
   while(usuarioDocenteExiste(base+i, exceptoId)) i++;
   return base+i;
 }
+/* Perfil "Registro académico y recepción": el usuario es registroacademico.<nombre> (ej.: registroacademico.brenda) y cada persona tiene su contraseña */
+function usuarioRegAcademico(nombreCompleto_, exceptoId){
+  const pila = String(nombreCompleto_||'').trim().split(/\s+/).filter(Boolean)
+    .filter(p=>TRATAMIENTOS.indexOf(p.toLowerCase().replace(/\.$/,''))<0).map(normalizarUsuario).filter(Boolean)[0] || 'persona';
+  const base = 'registroacademico.' + pila;
+  let c = base, i = 2;
+  while(usuarioDocenteExiste(c, exceptoId)){ c = base + i; i++; }
+  return c;
+}
 /* Contraseña: 5 dígitos, única entre todos los estudiantes */
 function generarClaveEstudiante(exceptoId){
   const usadas = new Set(DB.estudiantes.filter(e=>e.id!==exceptoId && e.claveTexto).map(e=>e.claveTexto));
@@ -12377,7 +12505,7 @@ function segPeriodoActual(){
 }
 function renderSeguimientoDocentes(){
   const periodoSeg = Number(getPref('segPer', 0)) || segPeriodoActual();
-  const soloMio = !canManageAcademicData(currentUser);   // un docente ve solamente su propio seguimiento
+  const soloMio = !verSeguimientoTodos(currentUser);   // un docente ve solamente su propio seguimiento
   const docentes = DB.docentes.filter(d=>soloMio ? d.id===currentUser.id : (!esPropietario(d) && (d.asignaciones||[]).length>0))
     .slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
   const filas = docentes.map(d=>({docente:d, ev: evaluarDocenteSeguimiento(d, periodoSeg)}));
@@ -12393,7 +12521,7 @@ function renderSeguimientoDocentes(){
     <h1 class="page-title">${soloMio?'Mi seguimiento':'Seguimiento de docentes'}</h1>
     <p class="page-desc">De lo que ya debería estar cargado, quién tiene su Hoja de tareas llena y quién ya puso las notas. Se revisa un período a la vez: elige el período abajo. Hoja de tareas: Pendiente si todavía aparece lo genérico, Pendiente de fecha si ya la subió pero faltan fechas, y Al día si está completa. En Calificaciones, el Detalle dice qué falta calificar.</p>
   </div>
-  ${soloMio?'':renderFechasPeriodosCard()}
+  ${soloMio ? '' : (esMovil() ? `<details style="margin-bottom:12px;"><summary class="btn btn-sm" style="display:inline-block;">📅 Fechas de los períodos</summary>${renderFechasPeriodosCard()}</details>` : renderFechasPeriodosCard())}
   <div class="period-tabs">
     ${[1,2,3,4].map(p=>`<div class="period-tab ${periodoSeg===p?'active':''}" onclick="setPref('segPer', ${p})">Período ${p}</div>`).join('')}
   </div>
@@ -12760,6 +12888,8 @@ function renderTeacherModal(){
           <label class="check-chip"><input type="checkbox" id="t_lectura" ${t.soloLectura?'checked':''}> Solo consulta (no puede editar nada)</label>
           <label class="check-chip"><input type="checkbox" id="t_alcance" ${t.alcanceTotal?'checked':''}> Ve todas las aulas y materias</label>
           <label class="check-chip"><input type="checkbox" id="t_coord_disciplina" ${t.coordinadorDisciplina?'checked':''}> Coordinador(a) de disciplina</label>
+          <label class="check-chip"><input type="checkbox" id="t_regacad" ${t.regAcademico?'checked':''}> Registro académico y recepción (ve todo; solo edita Asistencia)</label>
+          <span class="nota-chica" style="flex-basis:100%;">Con esta casilla el usuario será <b>registroacademico.</b> más el nombre (ej.: registroacademico.brenda). Cada persona tiene su propia cuenta y contraseña.</span>
         </div>
         <p class="nota-chica">Para un puesto como Recepción, marca las dos primeras: verá todo el centro escolar sin poder modificar nada. "Coordinador(a) de disciplina" le da acceso total a Reportes disciplinarios — todas sus pestañas (Historial completo, Resumen, Reuniones, Eliminados), sin importar los "Paneles de acceso" que tenga abajo.</p>
       </div>
@@ -12903,9 +13033,13 @@ async function saveTeacher(esAdmin){
   const chkLectura = leerEl('t_lectura');
   const chkAlcance = leerEl('t_alcance');
   const chkCoordDisciplina = leerEl('t_coord_disciplina');
-  const soloLectura = chkLectura ? !!chkLectura.checked : false;
-  const alcanceTotal = chkAlcance ? !!chkAlcance.checked : false;
+  const _chkRA = leerEl('t_regacad');
+  const _ra = _chkRA ? !!_chkRA.checked : false;
+  const soloLectura = _ra || (chkLectura ? !!chkLectura.checked : false);
+  const alcanceTotal = _ra || (chkAlcance ? !!chkAlcance.checked : false);
   const coordDisciplina = chkCoordDisciplina ? !!chkCoordDisciplina.checked : false;
+  const chkRegAc = leerEl('t_regacad');
+  const regAcademico = chkRegAc ? !!chkRegAc.checked : false;
   const paneles = {};
   PANELES.forEach(p=>{
     const sel = leerEl('t_pan_'+p.id);
@@ -12932,6 +13066,7 @@ async function saveTeacher(esAdmin){
           if(soloLectura) t.soloLectura = true; else delete t.soloLectura;
           if(alcanceTotal) t.alcanceTotal = true; else delete t.alcanceTotal;
           if(coordDisciplina) t.coordinadorDisciplina = true; else delete t.coordinadorDisciplina;
+          if(regAcademico){ t.regAcademico = true; if(!t.cargo) t.cargo = 'Registro académico y recepción'; if(String(t.usuario||'').indexOf('registroacademico.')!==0) t.usuario = usuarioRegAcademico(nombre, t.id); } else delete t.regAcademico;
           if(Object.keys(paneles).length) t.paneles = paneles;
         }
       }
@@ -12939,10 +13074,11 @@ async function saveTeacher(esAdmin){
   }else{
     const nuevo = {id:uid('t'), nombre, tipo:'docente', dominio:null, asignaciones:[], orientaciones:orientaciones,
       cargo: cargo, paneles: Object.keys(paneles).length ? paneles : undefined};
-    nuevo.usuario = generarUsuarioDocente(nombre, nuevo.id);
+    nuevo.usuario = regAcademico ? usuarioRegAcademico(nombre, nuevo.id) : generarUsuarioDocente(nombre, nuevo.id);
     if(soloLectura) nuevo.soloLectura = true;
     if(alcanceTotal) nuevo.alcanceTotal = true;
     if(coordDisciplina) nuevo.coordinadorDisciplina = true;
+    if(regAcademico){ nuevo.regAcademico = true; if(!nuevo.cargo) nuevo.cargo = 'Registro académico y recepción'; }
     commit(doc=>{ doc.docentes.push(nuevo); });
   }
   registrar('Usuario', (editingId?'Editó a ':'Creó a ') + nombre);
@@ -15318,8 +15454,8 @@ function renderBoletaEstudiante(est, grado, forzarSoloLectura){
             </tr>
             <tr>
               <td>INASISTENCIAS POR PERÍODO</td>
-              ${[1,2,3,4,'final'].map(p=>`<td class="bol-num">${campo(dat.inasistencias[p]||'',
-                "setBoletaDato('"+est.id+"','inasistencias','"+p+"',this.value)", '100%', true)}</td>`).join('')}
+              ${[1,2,3,4,'final'].map(p=>{ const ia = inasBoleta(est.id, grado, p); return ia.auto ? `<td class="bol-num" title="Sale solo de Asistencia"><span>${esc(ia.texto)}</span></td>` : `<td class="bol-num">${campo(ia.texto,
+                "setBoletaDato('"+est.id+"','inasistencias','"+p+"',this.value)", '100%', true)}</td>`; }).join('')}
             </tr>
           </tbody>
         </table>
@@ -15515,7 +15651,7 @@ function descargarBoletasPdf(grado, soloEstId){
             </tr>
             <tr>
               <td class="izqtxt">INASISTENCIAS POR PER&Iacute;ODO</td>
-              ${[1,2,3,4,'final'].map(p=>`<td class="c">${q(dat.inasistencias[p]||'')}</td>`).join('')}
+              ${[1,2,3,4,'final'].map(p=>`<td class="c">${q(inasBoleta(est.id, grado, p).texto)}</td>`).join('')}
             </tr>
           </table>
           </div>
@@ -16089,7 +16225,7 @@ function renderHojas(){
       <span class="hj-grado">Grado: ${esc(grado)}</span>
       <span class="hj-docente">DOCENTE: ${esc(docente ? docente.nombre : (currentUser?currentUser.nombre:''))}</span>
     </div>
-    <div class="table-wrap">
+    ${esMovil() ? renderHojaMovil(hoja, edit, cfg) : `<div class="table-wrap">
     <table class="hj-tabla">
       <thead><tr>
         <th style="width:82px;">${enc('fecha')}</th>
@@ -16111,7 +16247,7 @@ function renderHojas(){
         </tr>
       </tbody>
     </table>
-    </div>
+    </div>`}
     <div class="btn-row" style="margin-top:12px;">
       <button class="btn btn-primary" onclick="imprimirHoja('${esc(grado)}','${asigId}',${periodo},'aula')">Descargar en PDF</button>
       <button class="btn" onclick="imprimirHoja('${esc(grado)}','${asigId}',${periodo},'todas')">Todas mis aulas en PDF</button>
@@ -16121,6 +16257,41 @@ function renderHojas(){
   </div>
   ${renderCargarArchivoModal()}
   ${renderDuplicarHojaModal()}`;
+}
+
+/* Teléfono: la Hoja de tareas como una tarjeta por actividad */
+function renderHojaMovil(hoja, edit, cfg){
+  let nT = 0, nI = 0;
+  const tarjetas = hoja.filas.map((f,i)=>{
+    const esI = f.tipo==='integradora';
+    const nombre = esI ? 'Integradora '+(++nI) : 'Actividad '+(++nT);
+    const sinTexto = !(f.contenido||'').trim() && !(f.tarea||'').trim();
+    const estado = sinTexto ? '<span class="pill pill-rojo">Pendiente</span>' : (f.fecha ? '<span class="pill pill-primary">Con fecha</span>' : '<span class="pill pill-gold">Sin fecha</span>');
+    const acc = edit ? `<span style="display:flex;gap:4px;"><button class="icon-btn" title="${esI?'Cambiar a tarea':'Cambiar a integradora'}" onclick="cambiarTipoFila(${i})">⇄</button><button class="icon-btn" title="Quitar fila" onclick="quitarFilaHoja(${i})">×</button></span>` : '';
+    const campo = (rot, k, val, tipo, ph) => `<label>${esc(rot)}</label>` + (edit
+      ? (tipo==='area' ? `<textarea rows="3" placeholder="${esc(ph||'')}" onchange="editarFilaHoja(${i},'${k}',this.value)">${esc(val)}</textarea>`
+        : `<input type="${tipo||'text'}" value="${esc(val)}" placeholder="${esc(ph||'')}" onchange="editarFilaHoja(${i},'${k}',this.value)">`)
+      : `<div style="font-size:14.5px;white-space:pre-wrap;">${esc(val)||'—'}</div>`);
+    let crit = '';
+    if(!esI){
+      crit = `<label>${esc(cfg.encabezados.rubrica)}</label>` + (f.rubrica||[]).map((r,j)=> edit
+        ? `<div class="hj-crit"><input value="${esc(r.nombre)}" onchange="editarCriterioHoja(${i},${j},'nombre',this.value)"><input class="hj-peso-m" value="${esc(r.peso)}" onchange="editarCriterioHoja(${i},${j},'peso',this.value)"><span>%</span><button class="icon-btn" onclick="quitarCriterioHoja(${i},${j})">×</button></div>`
+        : `<div class="cm-kv"><span>${esc(r.nombre)}</span><b>${esc(r.peso)}%</b></div>`).join('')
+        + (edit ? `<button class="btn btn-sm" onclick="agregarCriterioHoja(${i})">+ Criterio</button>` : '');
+    }
+    return `<div class="hj-m"><h4><span>${nombre} ${estado}</span>${acc}</h4>
+      ${campo('Fecha de entrega','fecha',f.fecha,'date')}
+      ${campo('Contenido','contenido',f.contenido,'area','Contenidos de la semana')}
+      ${esI ? campo('Etiqueta','etiqueta',f.etiqueta,'text','INTEGRADORA I') : ''}
+      ${campo('Tarea (nombre en Calificaciones)','tarea',f.tarea,'area','Ej.: Páginas 78 y 79')}
+      ${crit}
+      ${campo('Observaciones','obs',f.obs,'area')}
+    </div>`;
+  }).join('');
+  const ex = `<div class="hj-m"><h4><span>Semana de exámenes</span></h4>
+    <label>Fecha</label>${edit?`<input type="date" value="${esc(hoja.examen.fecha||'')}" onchange="editarExamen('fecha',this.value)">`:`<div>${esc(hoja.examen.fecha||'—')}</div>`}
+    <label>Texto</label>${edit?`<input value="${esc(hoja.examen.texto||'')}" onchange="editarExamen('texto',this.value)">`:`<div>${esc(hoja.examen.texto||'')}</div>`}</div>`;
+  return (tarjetas || '<p class="empty">Esta hoja todavía no tiene filas.</p>') + ex;
 }
 /* --- edición --- */
 /* Resuelve el aula, la asignatura y el período que se están viendo.
@@ -16732,6 +16903,7 @@ function renderCalificaciones(){
     ${puedeEditar?`<button class="btn btn-sm" onclick="abrirCargarNotasArchivo()" title="Sube un .csv, un PDF de calificaciones o una foto/captura, y las notas se ponen solas en esta tabla">Subir notas</button>`:''}
   </div>
 
+  ${esMovil() ? renderCalifMovil({grado, asignatura, periodo, acts, estudiantes, puedeEditar}) : `
   <div class="card" style="border-radius:0 var(--radius) var(--radius) var(--radius); margin-top:0;">
     <p class="card-title">Actividades (${Math.round(pesoDe('actividades')*100)}% del período)
       ${puedeVerPanel(currentUser,'hojas')?`<button class="btn btn-sm" onclick="setPref('hojaGrado','${esc(grado)}'); setPref('hojaAsig','${asignatura}'); setPref('hojaPeriodo',${periodo}); goTo('hojas')">Editar en Hoja de tareas</button>`:''}</p>
@@ -16876,13 +17048,80 @@ function renderCalificaciones(){
       </tbody>
     </table>
     </div>
-  </div>
+  </div>`}
   <div class="note" style="margin-top:12px;">El promedio se calcula desde la primera nota que cargues, repartiendo proporcionalmente entre lo ya calificado; la etiqueta <b>parcial</b> indica que aún faltan notas. En los rubros con recuperación se toma automáticamente la nota más alta.</div>
   ${!puedeEditar ? `<div class="note" style="margin-top:12px;">Solo puedes consultar esta asignatura. La edición está reservada al docente asignado, a su orientador(a) o a administración.</div>`:''}
   `}
   ${renderObsModal()}
   ${renderDuplicarNotasModal()}
   ${renderModalNotasArchivo()}`;
+}
+
+/* Teléfono: Calificaciones sin deslizar de lado. "Por actividad" = una casilla junto a cada nombre; "Promedios" = una tarjeta por estudiante */
+function renderCalifMovil(c){
+  const {grado, asignatura, periodo, acts, estudiantes, puedeEditar} = c;
+  const tab = getPref('califMovTab','col')==='prom' ? 'prom' : 'col';
+  const cols = [];
+  acts.forEach(a=>cols.push({comp:'act:'+a.id, t:etiquetaCorta(a.id)||a.nombre, nom:a.nombre, estado:true, id:a.id, esAct:true}));
+  rubrosActivos().forEach(r=>{
+    const nom = getNombreRubro(grado, asignatura, r.key, periodo);
+    cols.push({comp:r.key, t:etiquetaCorta(r.key)||nom, nom, estado:!!r.tarea, id:r.key, peso:Math.round(r.peso*100)});
+    if(r.conRecuperacion) cols.push({comp:claveRecuperacion(r.key), t:'Recup. '+(etiquetaCorta(r.key)||nom), nom:'Recuperación de '+nom, estado:false});
+  });
+  const tabs = `<div class="cm-tabs"><div class="${tab==='col'?'on':''}" onclick="setPref('califMovTab','col')">Por actividad</div><div class="${tab==='prom'?'on':''}" onclick="setPref('califMovTab','prom')">Promedios</div></div>`;
+  if(estudiantes.length===0) return tabs + `<div class="card"><p class="empty">No hay estudiantes en esta aula.</p></div>`;
+  if(tab==='prom'){
+    const tarjetas = estudiantes.map((e,i)=>{
+      const pInfo = periodInfo(e.id, asignatura, periodo, grado), pScore = pInfo.valor;
+      const sInfo = subjectInfo(e.id, asignatura, grado), fin = sInfo.valor;
+      const vals = cols.filter(x=>x.esAct).map(x=>getComp(e.id, asignatura, periodo, x.comp)).filter(v=>v!==undefined && v!==null && v!=='' && !isNaN(v)).map(Number);
+      const promAct = vals.length ? (vals.reduce((a,b)=>a+b,0)/vals.length) : null;
+      const fmt = v => (v===undefined||v===null||v===''||isNaN(v)) ? '—' : (Math.round(Number(v)*10)/10);
+      const lineas = [];
+      if(cols.some(x=>x.esAct)) lineas.push(['Actividades', promAct===null?'—':promAct.toFixed(1)]);
+      cols.filter(x=>!x.esAct).forEach(x=>lineas.push([x.t, fmt(getComp(e.id, asignatura, periodo, x.comp))]));
+      const color = v => v===null ? '' : (v>=60 ? 'background:#e6f5ea;color:#1c6b3a;' : 'background:#fde3e3;color:#a02226;');
+      return `<div class="cm-card"><div class="cm-t">${i+1}. ${esc(e.nombre)}</div>
+        ${lineas.map(([k,v])=>`<div class="cm-kv"><span>${esc(k)}</span><b>${v}</b></div>`).join('')}
+        <div class="cm-kv cm-prom"><span>Nota del período ${periodo}</span><b style="padding:2px 12px;border-radius:10px;${color(pScore)}">${pScore===null?'Pendiente':pScore.toFixed(1)}</b></div>
+        <div class="cm-kv" style="font-weight:700;"><span>Promedio final</span><b style="padding:2px 12px;border-radius:10px;${color(fin)}">${fin===null?'Pendiente':fin.toFixed(1)}</b></div>
+      </div>`;
+    }).join('');
+    return tabs + `<p class="nota-chica" style="margin-top:0;">Aquí solo se ven los promedios. Para poner notas usa "Por actividad".</p>` + tarjetas;
+  }
+  if(cols.length===0) return tabs + `<div class="card"><p class="empty">Todavía no hay casillas de actividades.</p></div>`;
+  let sel = getPref('califMovCol',''); if(!cols.some(x=>x.comp===sel)) sel = cols[0].comp;
+  const col = cols.find(x=>x.comp===sel);
+  const chips = `<div class="cm-chips">${cols.map(x=>`<div class="cm-chip ${x.comp===sel?'on':''}" onclick="setPref('califMovCol','${esc(x.comp)}')">${esc(x.t)}</div>`).join('')}</div>`;
+  const fecha = col.id ? getFechaTarea(grado, asignatura, col.id, periodo) : '';
+  const fechaTxt = fecha ? fecha.split('-').reverse().join('/') : '';
+  const filas = estudiantes.map((e,i)=>{
+    const val = getComp(e.id, asignatura, periodo, col.comp);
+    const deficiente = val!==undefined && val<60;
+    const prot = puedeEditar && notaProtegida(currentUser, e.id, asignatura, periodo, col.comp);
+    const obs = getObs(e.id, asignatura, periodo, col.comp);
+    const input = (puedeEditar && !prot)
+      ? `<input class="score-input ${deficiente?'deficiente':''}" type="text" inputmode="decimal" autocomplete="off" data-est="${esc(e.id)}" data-comp="${esc(col.comp)}" data-asig="${esc(asignatura)}" data-periodo="${periodo}" value="${val!==undefined?val:''}" placeholder="—" onchange="updateComp('${e.id}','${asignatura}',${periodo},'${col.comp}',this.value)">`
+      : `<span class="mono">${val!==undefined?val:'—'}${prot?' 🔒':''}</span>`;
+    const btnObs = puedeEditar ? `<button class="obs-btn ${obs?'con-obs':''}" onclick="abrirObs('${e.id}','${asignatura}',${periodo},'${col.comp}')">${obs?'✎':'+'}</button>` : '';
+    let estado = '';
+    if(col.estado){
+      const st = getEstado(e.id, asignatura, periodo, col.id);
+      estado = puedeEditar
+        ? `<div class="cm-estado"><select class="estado-sel estado-${st||'vacio'}" onchange="setEstado('${e.id}','${asignatura}',${periodo},'${col.id}',this.value)">
+             <option value="">Estado…</option>
+             <option value="entregada" ${st==='entregada'?'selected':''}>Entregada</option>
+             <option value="tardia" ${st==='tardia'?'selected':''}>Entrega tardía</option>
+             <option value="incompleta" ${st==='incompleta'?'selected':''}>Incompleta</option>
+             <option value="no" ${st==='no'?'selected':''}>No entregada</option></select></div>`
+        : (st?`<div class="cm-estado"><span class="pill ${ESTADOS[st].pill}">${ESTADOS[st].nombre}</span></div>`:'');
+    }
+    return `<div class="cm-row" style="flex-wrap:wrap;"><span class="cm-n">${i+1}. ${esc(e.nombre)}</span><span style="display:flex;gap:6px;align-items:center;">${input}${btnObs}</span>${estado?`<div style="flex-basis:100%;">${estado}</div>`:''}</div>`;
+  }).join('');
+  return tabs + chips +
+    `<p class="nota-chica" style="margin:0 0 8px;">${esc(col.nom)}${col.peso?' · '+col.peso+'%':''}${fechaTxt?' · Entrega '+fechaTxt:''} · ${estudiantes.length} estudiantes</p>` +
+    `<div class="cm-lista">${filas}</div>` +
+    (puedeEditar ? '' : `<div class="note">Solo puedes consultar esta asignatura.</div>`);
 }
 /* Descarga en PDF el cuadro que está en pantalla, horizontal y con encabezado
    repetido en cada página. */
