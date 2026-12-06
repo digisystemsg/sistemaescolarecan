@@ -1216,7 +1216,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-05-1015';
+const APP_VERSION = '2026-12-06-1745';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -1293,6 +1293,9 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
+  {v:'2026-12-06-1745', items:[
+    {t:'Períodos cerrados', x:'Cuando un período termina, ya no se puede modificar. Si necesitas corregir algo, toca "Solicitar permiso de modificación", explica el motivo y espera que Dirección lo autorice.', panel:'calificaciones', para:'todos'}
+  ]},
   {v:'2026-12-04-1200', items:[
     {t:'Mi seguimiento', x:'Ahora tienes el panel "Mi seguimiento": ahí ves qué le falta a tu Hoja de tareas (llenarla, ponerle fechas) y qué estudiantes te faltan por calificar. Solo ves el tuyo.', panel:'seguimiento', target:'.period-tabs', para:'todos'},
     {t:'Estado "Incompleta"', x:'En las tareas hay un estado nuevo: "Incompleta". Y si pones 10 o 20 de nota, la tarea se marca sola como "No entregada".', panel:'calificaciones', para:'todos'}
@@ -2041,7 +2044,7 @@ function docActual(){
     observaciones: DB.observaciones, ajustes: DB.ajustes, rubros: DB.rubros,
     boletaDatos: DB.boletaDatos, hojas: DB.hojas, bitacora: DB.bitacora, reportes: DB.reportes, averias: DB.averias,
     soporte: DB.soporte, mensajes: DB.mensajes, reportesEliminados: DB.reportesEliminados, reuniones: DB.reuniones,
-    reunionesEliminadas: DB.reunionesEliminadas, cartasRecup: DB.cartasRecup, caract: DB.caract, conducta: DB.conducta, avisos: DB.avisos, accesos: DB.accesos, pausa: DB.pausa, presencia: DB.presencia, asistencia: DB.asistencia, complemento: DB.complemento
+    reunionesEliminadas: DB.reunionesEliminadas, cartasRecup: DB.cartasRecup, caract: DB.caract, conducta: DB.conducta, avisos: DB.avisos, accesos: DB.accesos, pausa: DB.pausa, presencia: DB.presencia, asistencia: DB.asistencia, complemento: DB.complemento, permisosMod: DB.permisosMod
   };
 }
 function adoptarDoc(doc){
@@ -2074,6 +2077,7 @@ function adoptarDoc(doc){
   DB.presencia = (doc.presencia && typeof doc.presencia==='object') ? doc.presencia : {};
   DB.asistencia = (doc.asistencia && typeof doc.asistencia==='object') ? doc.asistencia : {};
   DB.complemento = (doc.complemento && typeof doc.complemento==='object') ? doc.complemento : {};
+  DB.permisosMod = Array.isArray(doc.permisosMod) ? doc.permisosMod : [];
   DB.accesos = doc.accesos || [];
   DB.pausa = (doc.pausa && typeof doc.pausa==='object') ? doc.pausa : {activa:false};
   DB.ajustes = doc.ajustes || {nombreColegio:'Centro Escolar', lema:'Cuaderno digital', logo:''};
@@ -2228,7 +2232,7 @@ function esMovil(){ try{ return window.matchMedia('(max-width:760px)').matches; 
 /* En el teléfono, las tablas anchas de Seguimiento y Reportes se muestran como tarjetas */
 function tablasATarjetas(){
   if(!esMovil()) return;
-  if(['seguimiento','reportes'].indexOf(currentView)<0) return;
+  if(['seguimiento','reportes','docentes','personalizar'].indexOf(currentView)<0) return;
   document.querySelectorAll('#app .main table, #app .content table, #app table').forEach(t=>{
     if(t.closest('.pdf_cond_pag') || t.classList.contains('t-tarjetas')) return;
     const ths = t.querySelectorAll(':scope > thead th');
@@ -2240,6 +2244,166 @@ function tablasATarjetas(){
     });
   });
 }
+/* ===== Períodos cerrados: nadie (salvo acceso total) modifica un período que ya terminó ===== */
+let _cerradoTocados = {}, _confirmadoCerrado = false, _pmodUsados = {}, _bloqToastTs = 0;
+const PMOD_TIPOS = {hojas:'Hoja de tareas', calificaciones:'Calificaciones (notas)', conducta:'Conducta', asistencia:'Asistencia', otro:'Otro'};
+function periodoFinISO(p){
+  const f = (DB.config && DB.config.periodosFechas) || [];
+  const c = f[p-1];
+  if(c && c.fin) return c.fin;
+  const s = f[p] && f[p].inicio;
+  if(s && c && c.inicio && s > c.inicio) return asisSumaDias(s, -1);
+  return '';
+}
+function periodoCerrado(p){ const fin = periodoFinISO(p); return !!fin && hoyISO() > fin; }
+function periodoVistaActual(){
+  if(currentView==='hojas') return {p: Number(getPref('hojaPeriodo',1))||1, tipo:'hojas'};
+  if(currentView==='calificaciones') return {p: Number(getPref('califPeriodo',1))||1, tipo:'calificaciones'};
+  if(currentView==='reportes' && getPref('condTab','reportes')==='notas') return {p: Math.min(4,Math.max(1,Number(getPref('condPer',1))||1)), tipo:'conducta'};
+  if(currentView==='asistencia') return {p: asisPeriodoSel(), tipo:'asistencia'};
+  return null;
+}
+function pmodVigente(u, p, tipo){
+  const ahora = new Date().toISOString();
+  return ((DB && DB.permisosMod) || []).find(x=>x.userId===u.id && x.estado==='aprobada' && x.periodo===p && (x.tipo===tipo || x.tipo==='otro') && x.venceEn && x.venceEn > ahora) || null;
+}
+/* Devuelve {p,tipo} si lo que se está editando ahora está bloqueado para esta persona */
+function bloqueoPeriodo(){
+  if(!currentUser || sesionEstudiante || isAdmin(currentUser)) return null;
+  const v = periodoVistaActual(); if(!v) return null;
+  if(v.tipo==='asistencia' && esRegAcademico(currentUser)) return null;
+  if(!periodoCerrado(v.p)) return null;
+  if(pmodVigente(currentUser, v.p, v.tipo)) return null;
+  return v;
+}
+function commitBloqueadoPorPeriodo(){
+  const b = bloqueoPeriodo();
+  if(!b){
+    const v = periodoVistaActual();
+    if(v && currentUser && !sesionEstudiante){
+      if(isAdmin(currentUser) && periodoCerrado(v.p)) _cerradoTocados[v.p] = true;
+      else { const pm = periodoCerrado(v.p) && pmodVigente(currentUser, v.p, v.tipo);
+        if(pm && !_pmodUsados[pm.id]){ _pmodUsados[pm.id] = true; try{ registrar('Permisos', 'Modificó el Período '+v.p+' ('+(PMOD_TIPOS[v.tipo]||v.tipo)+') con permiso autorizado'); }catch(e){} } }
+    }
+    return false;
+  }
+  if(/\b(pmod\w*|registrar|revisarTerminos|revisarCambioClave|avisoMarcarLeido|registrarVista|cambiarMiClave|quitarMiClave)\b/.test(String((new Error()).stack||''))) return false;
+  const ahora = Date.now();
+  if(ahora - _bloqToastTs > 1500){
+    _bloqToastTs = ahora;
+    try{ showToast('🔒 El Período '+b.p+' ya cerró. Para cambiar algo, pida un permiso.'); }catch(e){}
+    setTimeout(()=>{ try{ render(); }catch(e){} }, 50);
+  }
+  return true;
+}
+function pmodMias(){ return ((DB.permisosMod||[]).filter(x=>x.userId===currentUser.id)).sort((a,b)=>String(b.creada).localeCompare(String(a.creada))); }
+function pmodEstadoPill(x){
+  if(x.estado==='aprobada'){
+    const vig = x.venceEn && x.venceEn > new Date().toISOString();
+    return vig ? `<span class="pill pill-primary">Aprobada · abierta hasta ${esc(fechaHoraRegistro(x.venceEn))}</span>` : `<span class="pill">Aprobada · ya venció</span>`;
+  }
+  if(x.estado==='rechazada') return `<span class="pill pill-rojo">Rechazada</span>`;
+  return `<span class="pill pill-gold">Pendiente</span>`;
+}
+function renderAvisoPeriodoCerrado(){
+  const v = periodoVistaActual(); if(!v || !currentUser || sesionEstudiante) return '';
+  if(!periodoCerrado(v.p)) return '';
+  const fin = periodoFinISO(v.p);
+  const finTxt = asisFechaCorta(fin);
+  if(isAdmin(currentUser)){
+    return `<div class="card" style="margin-bottom:14px; border:2px solid #C62836; background:#FDEAEA;">
+      <p style="margin:0; font-size:14px; color:#8D1620;">⚠️ <b style="color:#C62836;">ADVERTENCIA: está modificando un período que ya cerró.</b><br>El Período ${v.p} terminó el ${esc(finTxt)}. Los cambios que haga afectan notas y boletas ya entregadas y quedarán registrados en la bitácora con su nombre.</p></div>`;
+  }
+  if(esRegAcademico(currentUser) && v.tipo==='asistencia') return '';
+  const pm = pmodVigente(currentUser, v.p, v.tipo);
+  if(pm) return `<div class="card" style="margin-bottom:14px; border-left:4px solid #2E9B5A; background:#E6F5EA;"><p style="margin:0; font-size:14px; color:#1C6B3A;">🔓 Tiene un permiso autorizado para modificar el Período ${v.p}, abierto hasta ${esc(fechaHoraRegistro(pm.venceEn))}.</p></div>`;
+  const pend = (DB.permisosMod||[]).some(x=>x.userId===currentUser.id && x.estado==='pendiente' && x.periodo===v.p && (x.tipo===v.tipo||x.tipo==='otro'));
+  return `<div class="card" style="margin-bottom:14px; border:1.5px solid #9DB4DC; background:#EEF3FB;">
+    <p style="margin:0 0 8px; font-size:14px;">🔒 <b>El Período ${v.p} ya cerró (terminó el ${esc(finTxt)}).</b> Ya no se puede modificar.${pend?'<br>Su solicitud de permiso está <b>pendiente</b> de autorización.':'<br>Si necesita corregir algo, pida un permiso.'}</p>
+    <button class="btn btn-primary" onclick="pmodAbrir()">${pend?'Ver mis solicitudes':'Solicitar permiso de modificación'}</button></div>`;
+}
+function pmodAbrir(){ viewState.modalPmod = true; render(); }
+function pmodCerrar(){ viewState.modalPmod = false; render(); }
+function renderPmodModal(){
+  if(!viewState.modalPmod || !currentUser) return '';
+  const v = periodoVistaActual() || {p:1,tipo:'hojas'};
+  const grados = (typeof misGrados==='function') ? misGrados(currentUser) : [];
+  const mias = pmodMias().slice(0,8);
+  return `<div class="modal-bg" onclick="if(event.target===this) pmodCerrar()"><div class="modal">
+    <button class="modal-close" onclick="pmodCerrar()">×</button>
+    <h3 class="modal-title">Solicitar permiso de modificación</h3>
+    <p class="nota-chica">Lo revisa Dirección / Mantenimiento antes de abrir la edición.</p>
+    <div class="field"><label>Período</label><select id="pm_per">${[1,2,3,4].map(n=>`<option value="${n}" ${n===v.p?'selected':''}>Período ${n}</option>`).join('')}</select></div>
+    <div class="field"><label>¿Qué quiere modificar?</label><select id="pm_tipo">${Object.keys(PMOD_TIPOS).map(k=>`<option value="${k}" ${k===v.tipo?'selected':''}>${PMOD_TIPOS[k]}</option>`).join('')}</select></div>
+    <div class="field"><label>Grado</label><select id="pm_grado"><option value="">Varios / no aplica</option>${grados.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></div>
+    <div class="field"><label>Justificación (obligatoria)</label><textarea id="pm_motivo" rows="4" placeholder="Explique qué necesita cambiar y por qué"></textarea></div>
+    <div style="display:flex; gap:8px; margin-bottom:14px;"><button class="btn btn-primary" onclick="pmodEnviar()">Enviar solicitud</button><button class="btn" onclick="pmodCerrar()">Cancelar</button></div>
+    <h4 style="margin:6px 0;">Mis solicitudes</h4>
+    ${mias.length ? mias.map(x=>`<div style="display:flex; justify-content:space-between; gap:8px; align-items:center; padding:7px 0; border-bottom:1px solid var(--line); font-size:13.5px;"><span>${esc(PMOD_TIPOS[x.tipo]||x.tipo)} · P${x.periodo}${x.grado?' · '+esc(x.grado):''}</span>${pmodEstadoPill(x)}</div>`).join('') : '<p class="nota-chica">Todavía no ha enviado solicitudes.</p>'}
+  </div></div>`;
+}
+function pmodEnviar(){
+  const per = Number(document.getElementById('pm_per').value)||1;
+  const tipo = document.getElementById('pm_tipo').value;
+  const grado = document.getElementById('pm_grado').value;
+  const motivo = (document.getElementById('pm_motivo').value||'').trim();
+  if(motivo.length < 10){ showToast('Escriba la justificación (mínimo una frase corta).'); return; }
+  if((DB.permisosMod||[]).some(x=>x.userId===currentUser.id && x.estado==='pendiente' && x.periodo===per && x.tipo===tipo)){ showToast('Ya tiene una solicitud pendiente para eso.'); return; }
+  const sol = {id:'pm_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), userId:currentUser.id, nombre:currentUser.nombre, periodo:per, tipo, grado, motivo, creada:new Date().toISOString(), estado:'pendiente'};
+  commit(doc=>{ doc.permisosMod = doc.permisosMod || []; if(!doc.permisosMod.some(x=>x.id===sol.id)) doc.permisosMod.push(sol); });
+  registrar('Permisos', 'Solicitó permiso para modificar '+(PMOD_TIPOS[tipo]||tipo)+' del Período '+per+(grado?' ('+grado+')':'')+'. Motivo: '+motivo);
+  programarGuardado(0);
+  showToast('Solicitud enviada. Dirección la revisará.');
+  viewState.modalPmod = true; render();
+}
+function renderPmodAdmin(){
+  if(!currentUser || !isAdmin(currentUser)) return '';
+  const todas = (DB.permisosMod||[]).slice().sort((a,b)=>String(b.creada).localeCompare(String(a.creada)));
+  const pend = todas.filter(x=>x.estado==='pendiente');
+  const rec = todas.filter(x=>x.estado!=='pendiente').slice(0,5);
+  if(!pend.length && !rec.length) return '';
+  return `<div class="card" id="pmod-admin" style="margin-bottom:18px;">
+    <h3 style="margin:0 0 6px;">Solicitudes de modificación ${pend.length?`<span class="pill pill-rojo">${pend.length} pendiente${pend.length===1?'':'s'}</span>`:''}</h3>
+    ${pend.length?'':'<p class="nota-chica">No hay solicitudes pendientes.</p>'}
+    ${pend.map(x=>`<div style="background:var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:8px 0; font-size:13.5px;">
+      <b>${esc(x.nombre)}</b> · ${esc(PMOD_TIPOS[x.tipo]||x.tipo)} · P${x.periodo}${x.grado?' · '+esc(x.grado):''}
+      <div style="color:var(--muted); font-size:12.5px;">Enviada: ${esc(fechaHoraRegistro(x.creada))}</div>
+      <div style="margin:4px 0 8px;"><b>Justificación:</b> ${esc(x.motivo)}</div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <select id="pmh_${x.id}" style="width:auto;"><option value="6">Abierta 6 horas</option><option value="24" selected>Abierta 24 horas</option><option value="48">Abierta 48 horas</option><option value="72">Abierta 72 horas</option></select>
+        <button class="btn btn-primary" onclick="pmodResolver('${x.id}', true)">✓ Autorizar</button>
+        <button class="btn" style="color:#B23A48; border-color:#B23A48;" onclick="pmodResolver('${x.id}', false)">✕ Rechazar</button></div></div>`).join('')}
+    ${rec.length?`<details style="margin-top:8px;"><summary style="cursor:pointer; font-size:13px; color:var(--muted);">Resueltas recientes</summary>${rec.map(x=>`<div style="display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px solid var(--line); font-size:13px;"><span>${esc(x.nombre)} · ${esc(PMOD_TIPOS[x.tipo]||x.tipo)} · P${x.periodo}</span>${pmodEstadoPill(x)}</div>`).join('')}</details>`:''}
+    <p class="nota-chica" style="margin-top:8px;">Todo queda en la bitácora: quién pidió, quién autorizó y el motivo.</p></div>`;
+}
+function pmodResolver(id, ok){
+  if(!isAdmin(currentUser)) return;
+  const sel = document.getElementById('pmh_'+id);
+  const horas = sel ? Number(sel.value)||24 : 24;
+  const ahora = new Date();
+  const vence = new Date(ahora.getTime() + horas*3600*1000).toISOString();
+  const x = (DB.permisosMod||[]).find(y=>y.id===id); if(!x || x.estado!=='pendiente') return;
+  const quien = currentUser.nombre, ts = ahora.toISOString();
+  commit(doc=>{ const s = (doc.permisosMod||[]).find(y=>y.id===id); if(!s) return;
+    s.estado = ok ? 'aprobada' : 'rechazada'; s.resueltaPor = quien; s.resueltaEn = ts; if(ok) s.venceEn = vence; });
+  registrar('Permisos', (ok?'Autorizó':'Rechazó')+' el permiso de '+x.nombre+' para modificar '+(PMOD_TIPOS[x.tipo]||x.tipo)+' del Período '+x.periodo+(ok?' (abierto '+horas+' h)':'')+'. Motivo del docente: '+x.motivo);
+  programarGuardado(0);
+  render();
+}
+function renderModalCerradoRojo(){
+  if(!viewState.modalCerrado) return '';
+  const ps = Object.keys(_cerradoTocados).map(Number).sort();
+  return `<div class="modal-bg"><div class="modal" style="border:3px solid #C62836;">
+    <h3 class="modal-title" style="color:#C62836;">⚠️ Va a guardar cambios en ${ps.length>1?'períodos cerrados':'el Período '+ps[0]+' (cerrado)'}</h3>
+    <p style="font-size:14px;">Esto afecta notas y boletas ya entregadas y quedará en la bitácora con su nombre. ¿Está segura de continuar?</p>
+    <div style="display:flex; gap:8px;"><button class="btn btn-primary" style="background:#C62836; border-color:#C62836;" onclick="viewState.modalCerrado=false; _confirmadoCerrado=true; guardarCambiosManual();">Sí, guardar de todos modos</button><button class="btn" onclick="viewState.modalCerrado=false; render();">Cancelar</button></div></div></div>`;
+}
+/* Desactiva las casillas de la tabla cuando el período está bloqueado (el bloqueo real está en commit) */
+function bloquearCamposPeriodo(){
+  if(!bloqueoPeriodo()) return;
+  document.querySelectorAll('#app .main table input, #app .main table textarea, #app .main table select, #app .main .cond-input, #app .main .score-input, #app .main .hj-m input, #app .main .hj-m textarea, #app .main .hj-m select, #app .main .hj-crit, #app .main .hj-peso-m').forEach(el=>{ el.disabled = true; el.style.opacity = '.6'; });
+}
+
 function commitPermitido(){
   if(!esRegAcademico(currentUser)) return true;
   const st = String((new Error()).stack || '');
@@ -2247,6 +2411,7 @@ function commitPermitido(){
 }
 function commit(mutador){
   if(!commitPermitido()){ try{ showToast('Tu perfil es solo de vista: aquí no puedes cambiar ni agregar datos.'); }catch(e){} return; }
+  if(commitBloqueadoPorPeriodo()) return;
   mutador(docActual());
   pendientes.push(mutador);
   // En Hojas de tareas y Calificaciones el guardado es manual: el cambio
@@ -3078,13 +3243,13 @@ function setSyncStatus(s){
    escribiendo en otro campo mientras tanto. */
 let guardadoManualEnCurso = false;
 function esVistaGuardadoManual(){
-  return currentView==='hojas' || currentView==='calificaciones' || currentView==='boletas' || (currentView==='reportes' && getPref('condTab','reportes')==='notas');
+  return currentView==='hojas' || currentView==='calificaciones' || currentView==='boletas' || currentView==='seguimiento' || (currentView==='reportes' && getPref('condTab','reportes')==='notas');
 }
 function renderGuardarManualBanner(){
   if(!esVistaGuardadoManual()) return '';
   const hay = pendientes.length > 0;
   const activo = guardadoManualEnCurso;
-  return `<div id="guardar-manual-banner" class="card" style="margin-bottom:14px; border-left:4px solid ${hay?'var(--gold)':'var(--primary)'}; background:${hay?'var(--gold-light)':'var(--primary-light)'};">
+  return renderAvisoPeriodoCerrado() + `<div id="guardar-manual-banner" class="card" style="margin-bottom:14px; border-left:4px solid ${hay?'var(--gold)':'var(--primary)'}; background:${hay?'var(--gold-light)':'var(--primary-light)'};">
     <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
       <p style="margin:0; font-size:13.5px; font-weight:600; color:${hay?'#7A5A1C':'var(--primary-dark)'};">${activo?'Guardando…':(hay?'⚠️ Tienes cambios sin guardar':'✓ Todo guardado')}</p>
       <button class="btn ${hay?'btn-primary':''}" ${(hay && !activo)?'':'disabled'} onclick="guardarCambiosManual()">${activo?'Guardando…':'Guardar cambios'}</button>
@@ -3139,6 +3304,11 @@ function guardarCambiosManual(){
     document.querySelectorAll('.cond-input[data-est]').forEach(el=>{ setCondNota(el.dataset.est, Number(el.dataset.periodo), el.dataset.doc, el.value); });
   }
   if(pendientes.length===0){ showToast('No hay cambios sin guardar.'); return; }
+  if(isAdmin(currentUser) && Object.keys(_cerradoTocados).length && !_confirmadoCerrado){ viewState.modalCerrado = true; render(); return; }
+  if(isAdmin(currentUser) && Object.keys(_cerradoTocados).length){
+    try{ registrar('Permisos', 'Modificó período(s) ya cerrado(s): P'+Object.keys(_cerradoTocados).join(', P')); }catch(e){}
+    _cerradoTocados = {}; _confirmadoCerrado = false;
+  }
   guardadoManualEnCurso = true;
   actualizarBotonGuardarManual();
   showToast('Guardando…');
@@ -3550,6 +3720,7 @@ function combinarDocs(local, nube, preferirNube){
     presencia: Object.assign({}, local.presencia||{}, nube.presencia||{}),
     asistencia: {reg:Object.assign({}, (local.asistencia||{}).reg||{}, (nube.asistencia||{}).reg||{}), mot:Object.assign({}, (local.asistencia||{}).mot||{}, (nube.asistencia||{}).mot||{}), libre:Object.assign({}, (local.asistencia||{}).libre||{}, (nube.asistencia||{}).libre||{}), obs:Object.assign({}, (local.asistencia||{}).obs||{}, (nube.asistencia||{}).obs||{}), retiros:Object.assign({}, (local.asistencia||{}).retiros||{}, (nube.asistencia||{}).retiros||{}), horarios:Object.assign({}, (local.asistencia||{}).horarios||{}, (nube.asistencia||{}).horarios||{})},
     complemento: Object.assign({}, local.complemento||{}, nube.complemento||{}),
+    permisosMod: (nube.permisosMod||[]).concat((local.permisosMod||[]).filter(l=>!(nube.permisosMod||[]).some(x=>x.id===l.id))).slice(-300),
     accesos: (nube.accesos||[]).concat((local.accesos||[]).filter(l=>!(nube.accesos||[]).some(x=>x.ts===l.ts&&x.id===l.id))).slice(-400),
     avisos: (nube.avisos||[]).concat((local.avisos||[]).filter(l=>!(nube.avisos||[]).some(x=>x.id===l.id))).slice(-40),
     bitacora: (nube.bitacora||[]).concat((local.bitacora||[]).filter(l=>!(nube.bitacora||[]).some(x=>x.ts===l.ts && x.userId===l.userId))).slice(-800),
@@ -5195,6 +5366,7 @@ function render(){
     if(sesionEstudiante && currentView === 'credencial') cargarCredencialEstudianteEnPantalla();
     try{ actualizarBadgeApp(); }catch(eB){}
     try{ tablasATarjetas(); }catch(eT){}
+    try{ bloquearCamposPeriodo(); }catch(eP){}
     activarOrtografia();
     try{ revisarNovedades(); }catch(eN){}
   }catch(e){
@@ -5865,6 +6037,12 @@ function inasBoleta(estId, grado, p){
   if(!c || !c.total) return {texto:man, auto:false};
   return {texto:asisTextoBoleta(c), auto:true};
 }
+/* Al imprimir o guardar la boleta solo va el porcentaje (en pantalla se ven también los días) */
+function inasBoletaImpresa(estId, grado, p){
+  const t = String(inasBoleta(estId, grado, p).texto || '');
+  const m = t.match(/^\s*(\d+(?:[.,]\d+)?)\s*%\s*\/\s*\d+\s*$/);
+  return m ? m[1]+'%' : t;
+}
 function asisEstudiantes(grado, p){ return ordenarEstudiantes(estudiantesDelGrado(grado, p), getPref('ordenEst','apellidos')); }
 function asisNombre(e){ return apellidosDe(e)+', '+(typeof nombresDe==='function' ? nombresDe(e) : ''); }
 
@@ -6353,7 +6531,7 @@ function renderAsistencia(){
   const grados = DB.config.grados || [];
   const head = `<div class="page-head"><p class="page-eyebrow">Registro</p>
     <h1 class="page-title">Asistencia <span class="as-lock">🔒 solo Mantenimiento</span></h1>
-    <p class="page-desc">Se marca por día y se cuenta por semana y por período. Presente, tardía y ausente justificado cuentan como asistencia; solo el ausente sin justificación es inasistencia.</p></div>`;
+    <p class="page-desc">Se marca por día y se cuenta por semana y por período. Presente, tardía y ausente justificado cuentan como asistencia; solo el ausente sin justificación es inasistencia.</p></div>` + renderAvisoPeriodoCerrado();
   if(!grados.length) return head + `<div class="card"><p class="empty">Todavía no hay grados creados.</p></div>`;
   const grado = asisGradoSel(), p = asisPeriodoSel();
   const tab = ['lista','semana','resumen','ausentes','pendientes','retiros','foto','clases'].includes(getPref('asisTab','lista')) ? getPref('asisTab','lista') : 'lista';
@@ -6775,6 +6953,8 @@ function renderLayout(){
     </div>
     ${renderMensajeBienvenida()}
     ${renderNotificacionesModal()}
+    ${renderPmodModal()}
+    ${renderModalCerradoRojo()}
     ${renderVisorImagen()}
   </div>`;
 }
@@ -10850,6 +11030,7 @@ function renderPanel(){
     ${puedeCambiarVista(currentUser) && !propEnVistaDocente(currentUser) ? `<button class="btn" onclick="verMensajeNavidad()">🎄 Ver mensaje navideño</button>` : ''}
   </div>
   ${(navAllowed('seguimiento') && !verSeguimientoTodos(currentUser)) ? `<div class="card" style="margin-bottom:18px;"><h3 style="margin:0 0 4px;">📋 Mi seguimiento</h3><p style="margin:0 0 10px;color:var(--muted);font-size:14px;">Mira si tus hojas de tareas y calificaciones están al día.</p><button class="btn btn-primary" onclick="goTo('seguimiento')">Abrir mi seguimiento</button></div>` : ''}
+  ${renderPmodAdmin()}
   ${renderAprobarBienvenidas()}
   ${renderControlPausa()}
   ${renderVistaPrevia()}
@@ -12374,18 +12555,19 @@ function fechaInicioPeriodo(periodo, grado, asigId){
   const fechas = filasReales.map(f=>f.fecha).filter(Boolean).sort();
   return fechas[0] || '';
 }
+/* Las fechas de los períodos se guardan como en Calificaciones: se cambian en pantalla y se guardan con "Guardar cambios" */
 function guardarFechasPeriodos(){
   const fechas = [1,2,3,4].map(p=>{
     const el = document.getElementById('per_inicio_' + p);
     const ef = document.getElementById('per_fin_' + p);
     return {inicio: el ? el.value : '', fin: ef ? ef.value : ''};
   });
+  const primera = pendientes.length === 0;
   commit(doc=>{
     doc.config = doc.config || {};
     doc.config.periodosFechas = fechas;
   });
-  registrar('Personalizar', 'Actualizó las fechas de inicio y final de los períodos');
-  showToast('Fechas guardadas.');
+  if(primera) registrar('Personalizar', 'Actualizó las fechas de inicio y final de los períodos');
   render();
 }
 function evaluarAsignacionSeguimiento(grado, asigId, soloPeriodo){
@@ -12480,20 +12662,20 @@ function renderFechasPeriodosCard(){
   return `
   <div class="card">
     <p class="card-title">Fecha de inicio y final de cada período</p>
+    ${renderGuardarManualBanner()}
     <p class="nota-chica" style="margin:-4px 0 10px;">Solo un usuario de acceso total puede cambiar esto — los docentes no la ven ni la pueden tocar. A partir de esta fecha se exige la Hoja de tareas completa de ese período.</p>
     <div class="grid grid-4">
       ${[1,2,3,4].map(p=>`
         <div class="field"><label>Período ${p} · inicia</label>
-          <input type="date" id="per_inicio_${p}" value="${esc((fechas[p-1]&&fechas[p-1].inicio)||'')}"></div>
+          <input type="date" id="per_inicio_${p}" value="${esc((fechas[p-1]&&fechas[p-1].inicio)||'')}" onchange="guardarFechasPeriodos()"></div>
       `).join('')}
     </div>
     <div class="grid grid-4" style="margin-top:10px;">
       ${[1,2,3,4].map(p=>`
         <div class="field"><label>Período ${p} · finaliza</label>
-          <input type="date" id="per_fin_${p}" value="${esc((fechas[p-1]&&fechas[p-1].fin)||'')}"></div>
+          <input type="date" id="per_fin_${p}" value="${esc((fechas[p-1]&&fechas[p-1].fin)||'')}" onchange="guardarFechasPeriodos()"></div>
       `).join('')}
     </div>
-    <div class="btn-row"><button class="btn btn-primary" onclick="guardarFechasPeriodos()">Guardar fechas</button></div>
   </div>`;
 }
 /* Período que se revisa por defecto: el último que ya empezó según las fechas de Dirección */
@@ -15454,7 +15636,7 @@ function renderBoletaEstudiante(est, grado, forzarSoloLectura){
             </tr>
             <tr>
               <td>INASISTENCIAS POR PERÍODO</td>
-              ${[1,2,3,4,'final'].map(p=>{ const ia = inasBoleta(est.id, grado, p); return ia.auto ? `<td class="bol-num" title="Sale solo de Asistencia"><span>${esc(ia.texto)}</span></td>` : `<td class="bol-num">${campo(ia.texto,
+              ${[1,2,3,4,'final'].map(p=>{ const ia = inasBoleta(est.id, grado, p); return ia.auto ? `<td class="bol-num" title="Sale solo de Asistencia (en la boleta impresa solo va el porcentaje)"><span>${esc(ia.texto.replace('/',' · ')+' días')}</span></td>` : `<td class="bol-num">${campo(ia.texto,
                 "setBoletaDato('"+est.id+"','inasistencias','"+p+"',this.value)", '100%', true)}</td>`; }).join('')}
             </tr>
           </tbody>
@@ -15651,7 +15833,7 @@ function descargarBoletasPdf(grado, soloEstId){
             </tr>
             <tr>
               <td class="izqtxt">INASISTENCIAS POR PER&Iacute;ODO</td>
-              ${[1,2,3,4,'final'].map(p=>`<td class="c">${q(inasBoleta(est.id, grado, p).texto)}</td>`).join('')}
+              ${[1,2,3,4,'final'].map(p=>`<td class="c">${q(inasBoletaImpresa(est.id, grado, p))}</td>`).join('')}
             </tr>
           </table>
           </div>
