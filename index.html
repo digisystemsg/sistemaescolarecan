@@ -1216,7 +1216,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-06-1745';
+const APP_VERSION = '2026-12-06-1800';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -3249,7 +3249,7 @@ function renderGuardarManualBanner(){
   if(!esVistaGuardadoManual()) return '';
   const hay = pendientes.length > 0;
   const activo = guardadoManualEnCurso;
-  return renderAvisoPeriodoCerrado() + `<div id="guardar-manual-banner" class="card" style="margin-bottom:14px; border-left:4px solid ${hay?'var(--gold)':'var(--primary)'}; background:${hay?'var(--gold-light)':'var(--primary-light)'};">
+  return `<div id="guardar-manual-banner" class="card" style="margin-bottom:14px; border-left:4px solid ${hay?'var(--gold)':'var(--primary)'}; background:${hay?'var(--gold-light)':'var(--primary-light)'};">
     <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
       <p style="margin:0; font-size:13.5px; font-weight:600; color:${hay?'#7A5A1C':'var(--primary-dark)'};">${activo?'Guardando…':(hay?'⚠️ Tienes cambios sin guardar':'✓ Todo guardado')}</p>
       <button class="btn ${hay?'btn-primary':''}" ${(hay && !activo)?'':'disabled'} onclick="guardarCambiosManual()">${activo?'Guardando…':'Guardar cambios'}</button>
@@ -6531,7 +6531,7 @@ function renderAsistencia(){
   const grados = DB.config.grados || [];
   const head = `<div class="page-head"><p class="page-eyebrow">Registro</p>
     <h1 class="page-title">Asistencia <span class="as-lock">🔒 solo Mantenimiento</span></h1>
-    <p class="page-desc">Se marca por día y se cuenta por semana y por período. Presente, tardía y ausente justificado cuentan como asistencia; solo el ausente sin justificación es inasistencia.</p></div>` + renderAvisoPeriodoCerrado();
+    <p class="page-desc">Se marca por día y se cuenta por semana y por período. Presente, tardía y ausente justificado cuentan como asistencia; solo el ausente sin justificación es inasistencia.</p></div>`;
   if(!grados.length) return head + `<div class="card"><p class="empty">Todavía no hay grados creados.</p></div>`;
   const grado = asisGradoSel(), p = asisPeriodoSel();
   const tab = ['lista','semana','resumen','ausentes','pendientes','retiros','foto','clases'].includes(getPref('asisTab','lista')) ? getPref('asisTab','lista') : 'lista';
@@ -6990,7 +6990,7 @@ function renderView(){
     <div class="btn-row" style="margin-bottom:14px;">
       <button class="btn btn-sm" onclick="volverAtras()">← Volver</button>
     </div>` : '';
-  return botonVolver + renderViewInterno();
+  return botonVolver + renderAvisoPeriodoCerrado() + renderViewInterno();
 }
 function volverAtras(){
   if(historialNav.length === 0) return;
