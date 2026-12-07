@@ -1216,7 +1216,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-06-1800';
+const APP_VERSION = '2026-12-07-1330';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -17546,6 +17546,93 @@ function mejorEstudiante(nombreDetectado, estudiantes){
   });
   return mejor;
 }
+/* ===== Lectura de una foto/captura de la tabla de notas por CASILLAS =====
+   En vez de leer toda la imagen como un párrafo (las líneas de la tabla la confunden),
+   se buscan las líneas de la tabla, se recorta cada casilla y se lee una por una. */
+function gridTablaImagen(cv){
+  const W = cv.width, H = cv.height, d = cv.getContext('2d').getImageData(0,0,W,H).data;
+  const dark = new Uint8Array(W*H);
+  for(let i=0,p=0;i<W*H;i++,p+=4) dark[i] = (d[p]*0.3 + d[p+1]*0.59 + d[p+2]*0.11) < 150 ? 1 : 0;
+  const GAP = 2;
+  const agrupar = (arr, tol)=>{ const out = []; arr.forEach(v=>{ const u = out[out.length-1]; if(u && v - u.fin <= tol){ u.fin = v; } else out.push({ini:v, fin:v}); }); return out.map(g=>(g.ini+g.fin)/2); };
+  /* líneas horizontales: filas de la imagen con una raya oscura larga */
+  const hy = []; let xMin = W, xMax = 0;
+  for(let y=0;y<H;y++){
+    let best = 0, run = 0, gap = 0, x0 = 0, bx0 = 0;
+    for(let x=0;x<W;x++){
+      if(dark[y*W+x]){ if(!run) x0 = x; run += 1 + gap; gap = 0; if(run>best){ best = run; bx0 = x0; } }
+      else if(run && gap < GAP){ gap++; }
+      else { run = 0; gap = 0; }
+    }
+    if(best >= W*0.45){ hy.push(y); xMin = Math.min(xMin, bx0); xMax = Math.max(xMax, bx0+best); }
+  }
+  const ys = agrupar(hy, 3);
+  if(ys.length < 3) return null;
+  const yTop = ys[0], yBot = ys[ys.length-1], alto = yBot - yTop;
+  /* líneas verticales: columnas de la imagen con una raya oscura larga dentro de la tabla */
+  const vx = [];
+  for(let x=Math.max(0,Math.floor(xMin)-3); x<=Math.min(W-1,Math.ceil(xMax)+3); x++){
+    let best = 0, run = 0, gap = 0;
+    for(let y=Math.floor(yTop); y<=Math.ceil(yBot) && y<H; y++){
+      if(dark[y*W+x]){ run += 1 + gap; gap = 0; if(run>best) best = run; }
+      else if(run && gap < GAP){ gap++; }
+      else { run = 0; gap = 0; }
+    }
+    if(best >= alto*0.6) vx.push(x);
+  }
+  const xs = agrupar(vx, 3);
+  if(xs.length < 5) return null;
+  return {xs, ys, dark, W, H};
+}
+async function leerTablaNotasImagen(file, nCols){
+  const url = URL.createObjectURL(file);
+  const img = await new Promise((ok,mal)=>{ const im = new Image(); im.onload=()=>ok(im); im.onerror=mal; im.src = url; });
+  const esc1 = img.naturalWidth > 2200 ? 2200/img.naturalWidth : (img.naturalWidth < 1100 ? Math.min(2, 1100/img.naturalWidth) : 1);
+  const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth*esc1); cv.height = Math.round(img.naturalHeight*esc1);
+  const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0,0,cv.width,cv.height); cx.drawImage(img,0,0,cv.width,cv.height);
+  URL.revokeObjectURL(url);
+  const grid = gridTablaImagen(cv);
+  if(!grid) return null;
+  const {xs, ys, dark, W} = grid;
+  const celdas = xs.length - 1, filas = ys.length - 1;
+  /* casillas: dentro de cada una se deja un margen para no leer las líneas */
+  const M = 3;
+  const caja = (c, r)=>({x0: Math.round(xs[c])+M, x1: Math.round(xs[c+1])-M, y0: Math.round(ys[r])+M, y1: Math.round(ys[r+1])-M});
+  const tinta = b=>{ let n = 0; for(let y=b.y0;y<b.y1;y++) for(let x=b.x0;x<b.x1;x++) n += dark[y*W+x]; return n / Math.max(1,(b.x1-b.x0)*(b.y1-b.y0)); };
+  const recorte = (b, E)=>{ const PAD = 14, c2 = document.createElement('canvas'); const ww = Math.round((b.x1-b.x0)*E), hh = Math.round((b.y1-b.y0)*E);
+    c2.width = ww+PAD*2; c2.height = hh+PAD*2; const g = c2.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0,0,c2.width,c2.height);
+    g.imageSmoothingQuality = 'high'; g.drawImage(cv, b.x0,b.y0,b.x1-b.x0,b.y1-b.y0, PAD,PAD,ww,hh); return c2; };
+  await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/4.1.1/tesseract.min.js');
+  let w;
+  try{ w = await Tesseract.createWorker(); await w.loadLanguage('spa'); await w.initialize('spa'); }
+  catch(e1){ try{ if(w) await w.terminate(); }catch(e2){} w = await Tesseract.createWorker('spa'); }
+  const datos = [];
+  try{
+    /* 1) nombres (varias líneas posibles) */
+    try{ await w.setParameters({tessedit_pageseg_mode:'6', tessedit_char_whitelist:''}); }catch(e){}
+    const nombres = [];
+    for(let r=1;r<filas;r++){
+      const b = caja(1, r);
+      if(tinta(b) < 0.004){ nombres.push(''); continue; }
+      try{ const o = await w.recognize(recorte(b, 3)); nombres.push((o.data.text||'').replace(/\s+/g,' ').trim()); }catch(e){ nombres.push(''); }
+    }
+    /* 2) números: una casilla a la vez, solo dígitos */
+    try{ await w.setParameters({tessedit_pageseg_mode:'7', tessedit_char_whitelist:'0123456789.,'}); }catch(e){}
+    for(let r=1;r<filas;r++){
+      const vals = [];
+      for(let c=2;c<celdas-2;c++){
+        const b = caja(c, r);
+        if(tinta(b) < 0.004){ vals.push(''); continue; }
+        let t = '';
+        try{ const o = await w.recognize(recorte(b, 4)); t = (o.data.text||'').replace(/[^\d.,]/g,'').replace(/[.,]+$/,'').replace(',','.'); }catch(e){}
+        vals.push(t);
+      }
+      datos.push({nombre: nombres[r-1]||'', valores: vals});
+    }
+  }finally{ try{ await w.terminate(); }catch(e){} }
+  return {datos, columnasLeidas: Math.max(0, celdas-4), columnasEsperadas: nCols};
+}
+
 async function procesarArchivoNotas(file){
   if(!file) return;
   const grado = getPref('califGrado','');
@@ -17559,7 +17646,7 @@ async function procesarArchivoNotas(file){
     const estudiantes = DB.estudiantes.filter(e=>e.grado===grado);
     const nombreArch = (file.name||'').toLowerCase();
     let filasDetectadas = [];   // [{nombre, estIdForzado?, numeros:[string...]}]
-    let avisoOcr = false;
+    let avisoOcr = false, avisoColumnas = '';
     if(nombreArch.endsWith('.csv') || file.type==='text/csv'){
       const texto = await file.text();
       const filas = parsearCsv(texto);
@@ -17581,6 +17668,15 @@ async function procesarArchivoNotas(file){
       filasDetectadas = filas.map(f=>({nombre:f.nombre, numeros: cols.map((c,idx)=> (f.valores[idx]||'').trim())}));
     }else if(/^image\//.test(file.type)){
       avisoOcr = true;
+      let porCasillas = null;
+      try{ porCasillas = await leerTablaNotasImagen(file, cols.length); }catch(eG){ console.error(eG); }
+      if(porCasillas && porCasillas.datos.some(f=>f.nombre || f.valores.some(Boolean))){
+        const ordenados = ordenarEstudiantes(estudiantes, getPref('ordenEst','apellidos'));
+        const filasG = porCasillas.datos.filter(f=>(f.nombre || f.valores.some(Boolean)) && !/^(n[°º]?\s|n[°º]?$|estudiante|per[ií]odo|prom)/i.test(normalizarComparacion(f.nombre)));
+        const as = asisFotoAsignar(filasG.map(f=>f.nombre), ordenados);
+        filasG.forEach((f,i)=>{ filasDetectadas.push({nombre:f.nombre, estIdForzado: as.asig[i]||'', numeros: cols.map((c,idx)=> f.valores[idx]!==undefined ? f.valores[idx] : '')}); });
+        if(porCasillas.columnasLeidas !== porCasillas.columnasEsperadas) avisoColumnas = 'Leí '+porCasillas.columnasLeidas+' columnas de notas y esta tabla tiene '+cols.length+' casillas'+'. Revisa que cada número esté en su columna.';
+      } else {
       const texto = await extraerTextoImagen(file);
       if(!texto || !texto.trim()) throw new Error('No se pudo leer texto en esa imagen.');
       texto.split(/\n+/).map(l=>l.trim()).filter(Boolean).forEach(l=>{
@@ -17589,6 +17685,7 @@ async function procesarArchivoNotas(file){
         if(/^(n[°º]|estudiante|per[ií]odo|prom)/i.test(normalizarComparacion(nombre))) return;
         filasDetectadas.push({nombre, numeros: cols.map((c,idx)=> numeros[idx]!==undefined ? numeros[idx] : '')});
       });
+      }
       if(filasDetectadas.length===0) throw new Error('No se reconoció ninguna fila de estudiante en la imagen. Prueba con una foto más clara, derecha y bien iluminada, o usa el PDF.');
     }else{
       throw new Error('Ese tipo de archivo no se reconoce. Usa el .csv o el .pdf de "Descargar en PDF", o una foto/captura.');
@@ -17598,7 +17695,7 @@ async function procesarArchivoNotas(file){
       estId: f.estIdForzado || mejorEstudiante(f.nombre, estudiantes),
       valores: f.numeros.slice(0, cols.length)
     }));
-    viewState.modalNotasArchivo = {paso:2, cargando:false, error:'', cols, filas: filasRevision, grado, asignatura, periodo, avisoOcr};
+    viewState.modalNotasArchivo = {paso:2, cargando:false, error:'', cols, filas: filasRevision, grado, asignatura, periodo, avisoOcr, avisoColumnas};
   }catch(e){
     console.error(e);
     viewState.modalNotasArchivo = {paso:1, cargando:false, error: e.message || 'No se pudo procesar el archivo.'};
@@ -17676,7 +17773,7 @@ function renderModalNotasArchivo(){
       <button class="modal-close" onclick="cerrarCargarNotasArchivo()">×</button>
       <h3 class="modal-title">Revisa antes de guardar</h3>
       <p class="nota-chica" style="margin-top:-6px;">
-        ${info.avisoOcr?'El reconocimiento de fotos no es exacto, sobre todo con celdas en blanco — revisa número por número antes de guardar. ':''}
+        ${info.avisoOcr?'El reconocimiento de fotos no es exacto — revisa número por número antes de guardar. ':''}${info.avisoColumnas?'<b>'+esc(info.avisoColumnas)+'</b> ':''}
         Confirma el estudiante de cada fila (si no se adivinó bien, elígelo en la lista) y corrige lo que falte. Una celda vacía no se guarda ni borra nada.
       </p>
       <div class="table-wrap" style="max-height:60vh;">
