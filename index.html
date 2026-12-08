@@ -1216,7 +1216,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-08-0800';
+const APP_VERSION = '2026-12-08-1130';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -1293,11 +1293,14 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
+  {v:'2026-12-08-1130', items:[
+    {t:'Confirmación de asistencia', x:'Los docentes pasan la lista y Registro académico la revisa y la confirma. Una vez confirmada se cierra: solo se pueden editar las observaciones. Para cambiar una marca hay que enviar una solicitud con la justificación y Dirección la aprueba o la rechaza.', panel:'asistencia', para:'asis'}
+  ]},
   {v:'2026-12-08-0800', items:[
     {t:'Panel principal más ordenado', x:'Ahora tiene pestañas. En Resumen ves primero lo de uso diario: Mi seguimiento, Descargar período y Horarios (por grado o por docente). Las cifras pasaron a Estudiantes y tu contraseña está en Mi cuenta.', panel:'panel', para:'todos'},
     {t:'Mensaje instantáneo', x:'Desde el Resumen puedes mandar un mensaje instantáneo a las personas que están conectadas en ese momento. Les sale en una ventana donde pueden responder.', panel:'panel', para:'todos'},
     {t:'Mensajes nuevos', x:'Si hay un comentario en un reporte que levantaste o un reporte nuevo en tu grado de orientación, te aparece en el Resumen. Toca Enterada/Enterado o Ver reporte y el mensaje desaparece.', panel:'panel', para:'todos'},
-    {t:'Parvularia', x:'Maternal, K4, K5 y Preparatoria tienen su boleta del colegio con A, B y C, y el Informe MINED para dejar registrado. Se puede imprimir o guardar en PDF a color con marco, en blanco y negro con marco, o sin marco.', panel:'parvularia', para:'parv'}
+    {t:'Evaluación Parvularia', x:'Maternal, K4, K5 y Preparatoria tienen su boleta del colegio con A, B y C, y el Informe MINED para dejar registrado. Se puede imprimir o guardar en PDF a color con marco, en blanco y negro con marco, o sin marco.', panel:'parvularia', para:'parv'}
   ]},
   {v:'2026-12-06-1745', items:[
     {t:'Períodos cerrados', x:'Cuando un período termina, ya no se puede modificar. Si necesitas corregir algo, toca "Solicitar permiso de modificación", explica el motivo y espera que Dirección lo autorice.', panel:'calificaciones', para:'todos'}
@@ -1332,7 +1335,7 @@ const NOVEDADES = [
     {t:'Aviso de versión nueva', x:'Cuando haya una versión nueva te saldrá un aviso pequeño abajo a la derecha. Toca "Actualizar" para verla. Este recorrido lo abres otra vez con el botón "✨ Novedades" del menú.', panel:null, target:'#btn_novedades', abrirMenu:true, para:'todos'}
   ]}
 ];
-function novOk(i,u){ return i.para==='todos' || (i.para==='parv' && parvEsDoc(u)) || (i.para==='admin' && isAdmin(u)) || (i.para==='mantenimiento' && puedeCambiarVista(u) && !propEnVistaDocente(u)) || (i.para==='orientador' && gradosBoleta(u).length>0) || (i.para==='gestion' && puedeGestionarEstudiantes(u)) || (i.para==='vista' && puedeCambiarVista(u)); }
+function novOk(i,u){ return i.para==='todos' || (i.para==='parv' && parvEsDoc(u)) || (i.para==='asis' && asisAcceso()) || (i.para==='admin' && isAdmin(u)) || (i.para==='mantenimiento' && puedeCambiarVista(u) && !propEnVistaDocente(u)) || (i.para==='orientador' && gradosBoleta(u).length>0) || (i.para==='gestion' && puedeGestionarEstudiantes(u)) || (i.para==='vista' && puedeCambiarVista(u)); }
 let _novedadesRevisadas = false, _novUsuario = null, NOV = null;
 /* Solo cuenta la actualización más reciente: lo de versiones anteriores ya no se muestra */
 function novUltima(){
@@ -3725,7 +3728,7 @@ function combinarDocs(local, nube, preferirNube){
     },
     pausa: nube.pausa || local.pausa || {activa:false},
     presencia: Object.assign({}, local.presencia||{}, nube.presencia||{}),
-    asistencia: {reg:Object.assign({}, (local.asistencia||{}).reg||{}, (nube.asistencia||{}).reg||{}), mot:Object.assign({}, (local.asistencia||{}).mot||{}, (nube.asistencia||{}).mot||{}), libre:Object.assign({}, (local.asistencia||{}).libre||{}, (nube.asistencia||{}).libre||{}), obs:Object.assign({}, (local.asistencia||{}).obs||{}, (nube.asistencia||{}).obs||{}), retiros:Object.assign({}, (local.asistencia||{}).retiros||{}, (nube.asistencia||{}).retiros||{}), horarios:Object.assign({}, (local.asistencia||{}).horarios||{}, (nube.asistencia||{}).horarios||{})},
+    asistencia: {reg:Object.assign({}, (local.asistencia||{}).reg||{}, (nube.asistencia||{}).reg||{}), mot:Object.assign({}, (local.asistencia||{}).mot||{}, (nube.asistencia||{}).mot||{}), libre:Object.assign({}, (local.asistencia||{}).libre||{}, (nube.asistencia||{}).libre||{}), obs:Object.assign({}, (local.asistencia||{}).obs||{}, (nube.asistencia||{}).obs||{}), retiros:Object.assign({}, (local.asistencia||{}).retiros||{}, (nube.asistencia||{}).retiros||{}), horarios:Object.assign({}, (local.asistencia||{}).horarios||{}, (nube.asistencia||{}).horarios||{}), conf:asisMezclarConf((local.asistencia||{}).conf, (nube.asistencia||{}).conf), por:asisMezclarConf((local.asistencia||{}).por, (nube.asistencia||{}).por), corr:asisMezclarCorr((local.asistencia||{}).corr, (nube.asistencia||{}).corr), camb:asisMezclarCamb((local.asistencia||{}).camb, (nube.asistencia||{}).camb), solic:asisMezclarSolic((local.asistencia||{}).solic, (nube.asistencia||{}).solic)},
     complemento: Object.assign({}, local.complemento||{}, nube.complemento||{}),
     parv: parvMezclar(local.parv||{}, nube.parv||{}),
     permisosMod: (nube.permisosMod||[]).concat((local.permisosMod||[]).filter(l=>!(nube.permisosMod||[]).some(x=>x.id===l.id))).slice(-300),
@@ -4385,7 +4388,7 @@ function contadorPanelDocente(id){
   if(id==='averias')  return contarAveriasPendientes(currentUser);
   if(id==='mensajes') return contarMensajesNoLeidos(currentUser.id);
   if(id==='soporte')  return contarSoportePendientes(currentUser);
-  if(id==='reportes') return contarReportesNoVistos(currentUser);
+  if(id==='reportes') return (isAdmin(currentUser) || currentUser.coordinadorDisciplina) ? contarReportesNoVistos(currentUser) : 0;   // para los demás ya sale en el Resumen
   if(id==='tareas')   return contarTareasPendientesDocente();
   return 0;
 }
@@ -6055,6 +6058,215 @@ function inasBoletaImpresa(estId, grado, p){
 function asisEstudiantes(grado, p){ return ordenarEstudiantes(estudiantesDelGrado(grado, p), getPref('ordenEst','apellidos')); }
 function asisNombre(e){ return apellidosDe(e)+', '+(typeof nombresDe==='function' ? nombresDe(e) : ''); }
 
+/* ===================== CONFIRMACIÓN DE ASISTENCIA =====================
+   DB.asistencia.conf  = { 'grado|AAAA-MM-DD': {por, nombre, ts} }  → día cerrado (solo se editan observaciones)
+   DB.asistencia.solic = { id: {id, grado, fecha, estId, nuevo, motivo, just, por, nombre, ts, estado:'pend'|'aprob'|'rech', resp:{por,nombre,ts,nota}} }
+   Marcan: orientador del grado, docente de primera hora (según el horario) y titular de Parvularia. Confirma: Registro académico (y Dirección).
+   Cambios después de confirmar: solicitud con justificación que aprueba o rechaza Dirección (acceso total). */
+function asisPorDe(g, f){ return (asisDatos().por||{})[g+'|'+f] || null; }
+function asisSelloPor(a, k){ a.por = a.por || {}; if(!a.por[k]) a.por[k] = {id:currentUser.id, nombre:currentUser.nombre, ts:new Date().toISOString()}; }
+function asisCorrDe(g, f){ const c = (asisDatos().corr||{})[g+'|'+f] || {}; return Object.keys(c).map(k=>c[k]).sort((a,b)=>String(a.ts).localeCompare(String(b.ts))); }
+/* Corrección: otra persona (no quien pasó la lista) cambia una marca ya puesta por un valor distinto */
+function asisSelloCorr(a, k, estId, antes, nuevo){
+  antes = antes || ''; nuevo = nuevo || '';
+  if(antes===nuevo) return;
+  const por = (a.por||{})[k]; if(por && por.id===currentUser.id) return;
+  a.camb = a.camb || {};
+  const kk = k+'|'+estId;
+  // se anota si había una marca, o si esta persona ya había cambiado a este estudiante (p. ej. la quitó y ahora pone otra)
+  if(!antes && !(a.camb[kk]||[]).some(x=>x.id===currentUser.id)) return;
+  a.camb[kk] = (a.camb[kk]||[]).concat([{id:currentUser.id, nombre:currentUser.nombre, de:antes, a:nuevo, ts:new Date().toISOString()}]).slice(-6);
+  a.corr = a.corr || {}; a.corr[k] = a.corr[k] || {};
+  a.corr[k][currentUser.id] = {id:currentUser.id, nombre:currentUser.nombre, ts:new Date().toISOString()};
+}
+function asisCambDe(g, f, estId){ return ((asisDatos().camb||{})[g+'|'+f+'|'+estId]) || []; }
+function asisMezclarCamb(l, n){
+  const out = {}; Object.keys(Object.assign({}, l||{}, n||{})).forEach(k=>{
+    const m = {}; ((l||{})[k]||[]).concat((n||{})[k]||[]).forEach(x=>{ m[x.id+'|'+x.ts] = x; });
+    out[k] = Object.keys(m).map(q=>m[q]).sort((x,y)=>String(x.ts).localeCompare(String(y.ts))).slice(-6);
+  });
+  return out;
+}
+function asisMezclarCorr(l, n){
+  const out = {}; const ks = Object.keys(Object.assign({}, l||{}, n||{}));
+  ks.forEach(k=>{ out[k] = Object.assign({}, (l||{})[k]||{}, (n||{})[k]||{}); });
+  return out;
+}
+function asisConfDe(g, f){ return (asisDatos().conf||{})[g+'|'+f] || null; }
+function asisConfirmada(g, f){ return !!asisConfDe(g, f); }
+function asisEsAprobador(u){ u = u || currentUser; return !!u && !sesionEstudiante && !esRegAcademico(u) && tieneAlcanceTotal(u) && !propEnVistaDocente(u); }
+function asisNombresMaestra(txt){ return String(txt||'').split(/[\/,;&+]|\s+y\s+/i).map(x=>x.trim()).filter(Boolean); }
+function asisPrimeraHora(g, f){ const dia = asisHorarioDia(g, f); if(!dia || !dia.length) return ''; const b = dia[0]; return (b.tipo==='clase' ? b.maestra : '') || ''; }
+function asisTitularParv(u, g){ return parvEsDoc(u) && !((u.parv||{}).materias||[]).length && parvGradosPropios(u).indexOf(g)>=0; }
+function asisDocenteEn(u, g, f){
+  if(!u || u.tipo!=='docente' || sesionEstudiante) return false;
+  return true;   // cualquier docente puede pasar la asistencia de cualquier grado
+}
+function asisGradosDocente(u){
+  if(!u || u.tipo!=='docente' || sesionEstudiante) return [];
+  return (DB.config.grados||[]).slice();
+}
+function asisAcceso(){ return !!currentUser && !sesionEstudiante && (asisPuede() || asisGradosDocente(currentUser).length>0); }
+function asisGradosVisibles(){ return asisPuede() ? (DB.config.grados||[]) : asisGradosDocente(currentUser); }
+function asisPuedeMarcar(g, f){
+  if(!currentUser) return false;
+  if(asisEsAprobador()) return true;
+  if(asisConfirmada(g, f)) return false;
+  if(esRegAcademico(currentUser)) return true;
+  return asisDocenteEn(currentUser, g, f);
+}
+function asisPuedeObs(g, f){ return !!currentUser && (asisPuede() || asisDocenteEn(currentUser, g, f)); }
+function asisPuedeConfirmar(g, f){ return !!currentUser && !asisConfirmada(g, f) && (esRegAcademico(currentUser) || asisEsAprobador()); }
+function asisPuedePedir(g, f){ return !!currentUser && asisConfirmada(g, f) && !asisEsAprobador() && (esRegAcademico(currentUser) || asisDocenteEn(currentUser, g, f)); }
+function asisAvisoCerrada(g, f){ showToast('Esa asistencia ya está confirmada y cerrada. Para cambiarla, pide aprobación con "Pedir cambio".'); }
+function asisFechaHoraTxt(ts){ try{ const d = new Date(ts); return asisFechaCorta(ts.slice(0,10))+' a las '+d.toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } }
+function asisConfirmar(grado, f){
+  if(!asisPuedeConfirmar(grado, f)){ showToast('No puedes confirmar esta asistencia.'); return; }
+  if(!asisDiaTieneLista(grado, f)){ showToast('Primero hay que pasar la lista de ese día.'); return; }
+  const p = asisPeriodoDe(f) || asisPeriodoSel();
+  const sin = asisEstudiantes(grado, p).filter(e=>!asisMarca(grado, f, e.id)).length;
+  if(sin && !confirm('Hay '+sin+' estudiante(s) sin marca. Si confirmas, quedarán así y ya no se podrán cambiar sin aprobación. ¿Confirmar de todos modos?')) return;
+  if(!sin && !confirm('Vas a confirmar la asistencia de '+grado+' del '+asisFechaLarga(f)+'. Después solo se podrán editar las observaciones. ¿Confirmar?')) return;
+  let yaEstaba = false;
+  commit(doc=>{
+    const a = doc.asistencia = doc.asistencia || {}; a.conf = a.conf || {};
+    const k = grado+'|'+f; if(a.conf[k]){ yaEstaba = true; return; }
+    a.conf[k] = {por:currentUser.id, nombre:currentUser.nombre, ts:new Date().toISOString()};
+  });
+  if(yaEstaba){ showToast('Otra persona ya la había confirmado.'); render(); return; }
+  registrar('Asistencia', 'Confirmó la asistencia de '+grado+' · '+f);
+  showToast('✓ Asistencia confirmada y cerrada.');
+  render();
+}
+function asisSolicDatos(){ const a = asisDatos(); a.solic = a.solic || {}; return a.solic; }
+function asisSolicLista(estado){ return Object.keys(asisSolicDatos()).map(k=>asisSolicDatos()[k]).filter(s=>!estado || s.estado===estado).sort((a,b)=>String(b.ts).localeCompare(String(a.ts))); }
+function asisSolicPendientes(){ return asisSolicLista('pend').length; }
+function asisSolAbrir(g, f, estId){
+  if(!asisPuedePedir(g, f)){ showToast('No puedes pedir cambios en esta asistencia.'); return; }
+  if(asisSolicLista('pend').some(s=>s.grado===g && s.fecha===f && s.estId===estId)){ showToast('Ya hay una solicitud pendiente para este estudiante en ese día.'); return; }
+  viewState.asisSol = {g, f, estId}; render();
+}
+function asisSolCerrar(){ viewState.asisSol = null; render(); }
+function asisSolModal(){
+  const S = viewState.asisSol; if(!S) return '';
+  const e = DB.estudiantes.find(x=>x.id===S.estId); if(!e) return '';
+  const act = asisMarca(S.g, S.f, S.estId);
+  const ops = ['P','T','A','J'].filter(c=>c!==act);
+  return `<div class="modal-bg" onclick="if(event.target===this){ asisSolCerrar(); }"><div class="modal">
+    <button class="modal-close" onclick="asisSolCerrar()">×</button>
+    <h3 class="modal-title">Pedir cambio de asistencia</h3>
+    <p class="nota-chica" style="margin:0 0 10px">${esc(asisNombre(e))} · ${esc(S.g)} · ${esc(asisFechaLarga(S.f))}<br>Marca actual: <b>${act?esc(ASIS_COD[act]):'sin marca'}</b>. La asistencia ya está confirmada: Dirección debe aprobar el cambio.</p>
+    <div class="field"><label>Cambiar a</label><select id="as_sol_nuevo" onchange="document.getElementById('as_sol_mot_w').style.display = this.value==='J' ? '' : 'none'">${ops.map(c=>`<option value="${c}">${esc(ASIS_COD[c])}</option>`).join('')}</select></div>
+    <div class="field" id="as_sol_mot_w" style="display:${ops[0]==='J'?'':'none'}"><label>Motivo de la justificación</label><select id="as_sol_motivo"><option value="">—</option>${ASIS_MOTIVOS_J.map(x=>`<option>${esc(x)}</option>`).join('')}</select></div>
+    <div class="field"><label>¿Por qué se necesita el cambio? (obligatorio)</label><textarea id="as_sol_just" rows="3" style="width:100%" placeholder="Ej.: La madre trajo la constancia médica el lunes."></textarea></div>
+    <div class="btn-row"><button class="btn btn-primary" onclick="asisSolEnviar()">Enviar solicitud</button><button class="btn" onclick="asisSolCerrar()">Cancelar</button></div></div></div>`;
+}
+function asisSolEnviar(){
+  const S = viewState.asisSol; if(!S) return;
+  const nuevo = (document.getElementById('as_sol_nuevo')||{}).value || '';
+  const motivo = nuevo==='J' ? ((document.getElementById('as_sol_motivo')||{}).value || '') : '';
+  const just = String((document.getElementById('as_sol_just')||{}).value || '').trim();
+  if(!nuevo){ showToast('Elige la nueva marca.'); return; }
+  if(just.length<10){ showToast('Escribe la justificación del cambio (al menos una frase).'); return; }
+  const id = uid('as');
+  const e = DB.estudiantes.find(x=>x.id===S.estId);
+  commit(doc=>{ const a = doc.asistencia = doc.asistencia || {}; a.solic = a.solic || {};
+    a.solic[id] = {id, grado:S.g, fecha:S.f, estId:S.estId, antes:asisMarca(S.g, S.f, S.estId), nuevo, motivo, just, por:currentUser.id, nombre:currentUser.nombre, ts:new Date().toISOString(), estado:'pend'}; });
+  registrar('Asistencia', 'Pidió cambio de asistencia: '+(e?asisNombre(e):'')+' · '+S.g+' · '+S.f);
+  viewState.asisSol = null;
+  showToast('Solicitud enviada a Dirección.');
+  setPref('asisTab','solicitudes');
+}
+function asisSolResolver(id, aprobar){
+  if(!asisEsAprobador()){ showToast('Solo Dirección puede responder.'); return; }
+  const s = asisSolicDatos()[id]; if(!s || s.estado!=='pend') return;
+  let nota = '';
+  if(!aprobar){ nota = prompt('¿Por qué no se aprueba? (se le muestra a quien lo pidió)', ''); if(nota===null) return; nota = String(nota).trim(); if(!nota){ showToast('Escribe el motivo del rechazo.'); return; } }
+  else if(!confirm('¿Aprobar el cambio y aplicarlo a la asistencia?')) return;
+  commit(doc=>{
+    const a = doc.asistencia = doc.asistencia || {}; a.solic = a.solic || {}; a.reg = a.reg || {}; a.mot = a.mot || {};
+    const x = a.solic[id]; if(!x || x.estado!=='pend') return;
+    if(aprobar){
+      const k = x.grado+'|'+x.fecha; a.reg[k] = a.reg[k] || {}; a.reg[k][x.estId] = x.nuevo;
+      if(x.nuevo==='P'||x.nuevo==='T'||x.nuevo==='A') delete a.mot[k+'|'+x.estId]; else if(x.motivo) a.mot[k+'|'+x.estId] = x.motivo;
+    }
+    x.estado = aprobar ? 'aprob' : 'rech'; x.resp = {por:currentUser.id, nombre:currentUser.nombre, ts:new Date().toISOString(), nota};
+  });
+  registrar('Asistencia', (aprobar?'Aprobó':'Rechazó')+' un cambio de asistencia · '+s.grado+' · '+s.fecha);
+  showToast(aprobar ? 'Cambio aprobado y aplicado.' : 'Solicitud rechazada.');
+  render();
+}
+function asisMezclarConf(l, n){
+  const out = Object.assign({}, l||{}, n||{});
+  Object.keys(out).forEach(k=>{ const a = (l||{})[k], b = (n||{})[k]; if(a && b) out[k] = String(a.ts) <= String(b.ts) ? a : b; });   // gana la confirmación más antigua
+  return out;
+}
+function asisMezclarSolic(l, n){
+  const out = Object.assign({}, l||{}, n||{});
+  Object.keys(out).forEach(k=>{ const a = (l||{})[k], b = (n||{})[k]; if(a && b){ if(a.estado!=='pend' && b.estado==='pend') out[k] = a; else if(b.estado!=='pend') out[k] = b; else out[k] = b; } });
+  return out;
+}
+const ASIS_ESTADO_TXT = {pend:'⏳ Pendiente', aprob:'✓ Aprobada', rech:'✕ Rechazada'};
+function asisSolicitudesHtml(){
+  const aprob = asisEsAprobador();
+  let todas = asisSolicLista();
+  if(!aprob) todas = todas.filter(s=>s.por===currentUser.id);
+  const tarjeta = s=>{
+    const e = DB.estudiantes.find(x=>x.id===s.estId);
+    const col = s.estado==='pend' ? '#B7791F' : (s.estado==='aprob' ? '#2A7A5A' : '#B5445A');
+    return `<div class="card" style="margin-bottom:10px;border-left:4px solid ${col}">
+      <p style="margin:0 0 4px"><b>${esc(e?asisNombre(e):'(estudiante eliminado)')}</b> · ${esc(s.grado)} · ${esc(asisFechaLarga(s.fecha))}</p>
+      <p style="margin:0 0 4px">${s.antes?asisChip(s.antes):'<span class="as-c as-v">·</span>'} → ${asisChip(s.nuevo)} <span class="nota-chica">${esc(ASIS_COD[s.nuevo])}${s.motivo?' · '+esc(s.motivo):''}</span></p>
+      <p class="nota-chica" style="margin:0 0 4px">Pidió: ${esc(s.nombre)} · ${esc(asisFechaHoraTxt(s.ts))}</p>
+      <p style="margin:0 0 6px;font-size:14px">“${esc(s.just)}”</p>
+      <p style="margin:0;font-weight:700;color:${col}">${ASIS_ESTADO_TXT[s.estado]}${s.resp?` <span class="nota-chica" style="font-weight:400;color:#4A5878">por ${esc(s.resp.nombre)} · ${esc(asisFechaHoraTxt(s.resp.ts))}${s.resp.nota?' · '+esc(s.resp.nota):''}</span>`:''}</p>
+      ${aprob && s.estado==='pend' ? `<div class="btn-row" style="margin-top:8px"><button class="btn btn-primary" onclick="asisSolResolver('${s.id}',true)">Aprobar y aplicar</button><button class="btn" onclick="asisSolResolver('${s.id}',false)">Rechazar</button></div>` : ''}
+    </div>`;
+  };
+  const pend = todas.filter(s=>s.estado==='pend'), hist = todas.filter(s=>s.estado!=='pend').slice(0,40);
+  if(!todas.length) return `<div class="card"><p class="empty">${aprob?'No hay solicitudes de cambio.':'Todavía no has pedido cambios de asistencia. Cuando una asistencia ya está confirmada, usa “Pedir cambio” en el pase de lista.'}</p></div>`;
+  return `<h3 style="margin:6px 0 8px;font-size:16px">Pendientes (${pend.length})</h3>${pend.length?pend.map(tarjeta).join(''):'<p class="nota-chica">No hay pendientes.</p>'}
+    <h3 style="margin:14px 0 8px;font-size:16px">Respondidas</h3>${hist.length?hist.map(tarjeta).join(''):'<p class="nota-chica">Todavía no hay respondidas.</p>'}`;
+}
+function asisPorConfirmarHtml(){
+  if(![1,2,3,4].some(p=>asisRango(p))) return `<div class="card"><p class="empty">Todavía no hay fechas de períodos.</p></div>`;
+  const p = asisPeriodoPendSel(), hoy = asisHoyLocal();
+  const tabsP = `<div style="display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap">${[1,2,3,4].map(n=>`<button class="btn btn-sm ${n===p?'btn-primary':''}" ${asisRango(n)?'':'disabled style="opacity:.45"'} onclick="viewState.pendPer=${n}; render();">Período ${n}</button>`).join('')}</div>`;
+  const dias = [].concat.apply([], asisSemanas(p)).filter(f=>f<=hoy && !asisEsLibre(f));
+  const filas = asisGradosVisibles().map(g=>{
+    const pend = dias.filter(f=>asisDiaTieneLista(g, f) && !asisConfirmada(g, f));
+    if(!pend.length) return '';
+    return `<tr><td style="font-weight:600;text-align:left">${esc(g)}</td><td style="text-align:left">${pend.map(f=>`<a href="#" class="btn btn-sm" style="margin:2px" onclick="asisIrA('${esc(g)}','${f}'); return false;">${asisNombreDia(f)} ${Number(f.slice(8))}/${f.slice(5,7)}</a>`).join('')}</td></tr>`;
+  }).join('');
+  return `<div class="card"><p class="card-title">Asistencias con lista, pendientes de confirmar</p>${tabsP}
+    ${filas ? `<div class="table-wrap"><table class="as-tabla"><thead><tr><th style="text-align:left;width:150px">Aula</th><th style="text-align:left">Días por confirmar</th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="nota-chica" style="color:#2A7A5A;font-weight:600">No hay asistencias pendientes de confirmar en este período. 🎉</p>'}
+    <p class="nota-chica">Toca un día para revisarlo y confirmarlo. Los días sin lista se ven en “Fechas pendientes”.</p></div>`;
+}
+function asisBannerDia(g, f){
+  const c = asisConfDe(g, f), pr = asisPorDe(g, f);
+  const cs = asisCorrDe(g, f);
+  const quien = (pr ? `<b>${esc(pr.nombre||'')}</b> pasó la lista (${esc(asisFechaHoraTxt(pr.ts))}).` : '') + (cs.length ? ` Corrigió: ${cs.map(x=>`<b>${esc(x.nombre||'')}</b> (${esc(asisFechaHoraTxt(x.ts))})`).join(', ')}.` : '');
+  if(c) return `<div class="card" style="margin:0 0 10px;border-left:4px solid #2A7A5A;background:#E6F5EA"><p style="margin:0;font-size:14px;color:#1C6B3A">🔒 <b>Confirmada</b> por ${esc(c.nombre||'Registro académico')} · ${esc(asisFechaHoraTxt(c.ts))}. ${quien} Está cerrada: solo se pueden editar las observaciones. Para cambiar una marca hay que pedir aprobación.</p></div>`;
+  if(asisDiaTieneLista(g, f)) return `<div class="card" style="margin:0 0 10px;border-left:4px solid #B7791F;background:#FFF6E0"><p style="margin:0;font-size:14px;color:#8A5A00">⏳ Pendiente de confirmar por Registro académico. ${quien}</p></div>`;
+  return '';
+}
+function asisGuardia(g, f){
+  if(!asisPuedeMarcar(g, f)){ if(asisConfirmada(g, f)) asisAvisoCerrada(g, f); else showToast('No puedes cambiar la asistencia de este grupo.'); return false; }
+  if(asisConfirmada(g, f)) registrar('Asistencia', 'Dirección cambió una marca de una asistencia ya confirmada · '+g+' · '+f);
+  return true;
+}
+function asisTabsDisponibles(){
+  const n = asisSolicPendientes();
+  const sol = ['solicitudes', 'Solicitudes de cambio' + (asisEsAprobador() && n ? ' ('+n+')' : '')];
+  if(!asisPuede()) return [['lista','Pase de lista'],['semana','Semana'],sol];
+  return [['lista','Pase de lista'],['semana','Semana'],['resumen','Resumen del período'],['confirmar','Por confirmar'],['ausentes','Ausentes del día'],['pendientes','Fechas pendientes'],['retiros','Retiros temprano'],['foto','Subir foto de la semana'],['clases','Clases perdidas'],sol];
+}
+function asisTarjetaSolic(){
+  if(!asisEsAprobador()) return '';
+  const n = asisSolicPendientes(); if(!n) return '';
+  return `<div class="card" style="margin-bottom:12px;border-left:4px solid #B7791F;background:#FFF6E0"><p style="margin:0 0 8px;font-size:14px">⏳ <b>${n} solicitud${n>1?'es':''} de cambio de asistencia</b> esperando su respuesta.</p><button class="btn btn-primary btn-sm" onclick="PREFS['asisTab']='solicitudes'; goTo('asistencia')">Revisar</button></div>`;
+}
+
 /* --- edición --- */
 function asisPrellenar(doc, grado, f){
   const k = grado+'|'+f; const a = doc.asistencia; a.reg[k] = a.reg[k] || {};
@@ -6062,24 +6274,26 @@ function asisPrellenar(doc, grado, f){
   asisEstudiantes(grado, asisPeriodoDe(f) || asisPeriodoSel()).forEach(e=>{ a.reg[k][e.id] = 'P'; });
 }
 function asisMarcar(grado, f, estId, cod){
+  if(!asisGuardia(grado, f)) return;
   commit(doc=>{
     const a = doc.asistencia = doc.asistencia || {}; a.reg = a.reg||{}; a.mot = a.mot||{}; a.libre = a.libre||{};
     const k = grado+'|'+f; a.reg[k] = a.reg[k] || {};
-    if(!cod || a.reg[k][estId]===cod){ delete a.reg[k][estId]; delete a.mot[k+'|'+estId]; }
-    else { a.reg[k][estId] = cod; if(cod==='P'||cod==='T') delete a.mot[k+'|'+estId]; }
-    if(Object.keys(a.reg[k]).length===0) delete a.reg[k];
+    if(!cod || a.reg[k][estId]===cod){ asisSelloCorr(a, k, estId, a.reg[k][estId], ''); delete a.reg[k][estId]; delete a.mot[k+'|'+estId]; }
+    else { asisSelloCorr(a, k, estId, a.reg[k][estId], cod); a.reg[k][estId] = cod; if(cod==='P'||cod==='T') delete a.mot[k+'|'+estId]; asisSelloPor(a, k); }
+    if(Object.keys(a.reg[k]).length===0){ delete a.reg[k]; if(a.por) delete a.por[k]; }
   });
   render();
 }
 function asisCiclo(grado, f, estId){
+  if(!asisGuardia(grado, f)) return;
   const sec = ['', 'P', 'T', 'A', 'J'];
   const i = sec.indexOf(asisMarca(grado, f, estId));
   const sig = sec[(i+1)%sec.length];
   commit(doc=>{
     const a = doc.asistencia = doc.asistencia || {}; a.reg = a.reg||{}; a.mot = a.mot||{}; a.libre = a.libre||{};
     const k = grado+'|'+f; a.reg[k] = a.reg[k] || {};
-    if(!sig){ delete a.reg[k][estId]; delete a.mot[k+'|'+estId]; } else { a.reg[k][estId] = sig; if(sig==='P'||sig==='T') delete a.mot[k+'|'+estId]; }
-    if(Object.keys(a.reg[k]).length===0) delete a.reg[k];
+    if(!sig){ asisSelloCorr(a, k, estId, a.reg[k][estId], ''); delete a.reg[k][estId]; delete a.mot[k+'|'+estId]; } else { asisSelloCorr(a, k, estId, a.reg[k][estId], sig); a.reg[k][estId] = sig; if(sig==='P'||sig==='T') delete a.mot[k+'|'+estId]; asisSelloPor(a, k); }
+    if(Object.keys(a.reg[k]).length===0){ delete a.reg[k]; if(a.por) delete a.por[k]; }
   });
   render();
 }
@@ -6100,17 +6314,20 @@ async function asisGuardar(){
   showToast(ok ? '✓ Asistencia guardada.' : '⏳ Aún no se confirma el guardado. No cierres la página.');
 }
 function asisTodosPresentes(grado, p, f){
+  if(!asisGuardia(grado, f)) return;
   const ests = asisEstudiantes(grado, p);
   commit(doc=>{
     const a = doc.asistencia = doc.asistencia || {}; a.reg = a.reg||{}; a.libre = a.libre||{};
     const k = grado+'|'+f; a.reg[k] = a.reg[k] || {};
     ests.forEach(e=>{ if(!a.reg[k][e.id]) a.reg[k][e.id] = 'P'; });
+    asisSelloPor(a, k);
     delete a.libre[f];
   });
   registrar('Asistencia', 'Pase de lista '+grado+' · '+f);
   render();
 }
 function asisMotivo(grado, f, estId, motivo){
+  if(!asisGuardia(grado, f)) return;
   commit(doc=>{
     const a = doc.asistencia = doc.asistencia || {}; a.mot = a.mot||{};
     const k = grado+'|'+f+'|'+estId;
@@ -6119,6 +6336,7 @@ function asisMotivo(grado, f, estId, motivo){
   render();
 }
 function asisAlternarLibre(f){
+  if(!asisPuede()) return;
   const ya = !!asisDatos().libre[f];
   let motivo = '';
   if(!ya){ motivo = prompt('¿Por qué no hay clases ese día? (feriado, asueto, suspensión…)', 'Feriado'); if(motivo===null) return; }
@@ -6148,7 +6366,7 @@ function asisPasarTodasABoleta(grado, p){
 
 /* --- pantalla --- */
 function asisGradoSel(){
-  const gs = DB.config.grados || [];
+  const gs = asisGradosVisibles();
   const g = getPref('asisGrado','');
   return (g && gs.includes(g)) ? g : (gs[0] || '');
 }
@@ -6182,6 +6400,7 @@ function asisChip(cod, grande){ return `<span class="as-c as-${cod}${grande?' as
 function asisHoyLocal(){ const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function asisPeriodoDe(f){ for(let p=1;p<=4;p++){ const r = asisRango(p); if(r && f>=r.ini && f<=r.fin) return p; } return null; }
 function asisObs(grado, f, estId, texto){
+  if(!asisPuedeObs(grado, f)) return;
   commit(doc=>{
     const a = doc.asistencia = doc.asistencia || {}; a.obs = a.obs || {};
     const k = grado+'|'+f+'|'+estId, t = String(texto||'').trim();
@@ -6189,10 +6408,12 @@ function asisObs(grado, f, estId, texto){
   });
 }
 function asisCambiarTipo(grado, f, estId, cod){
+  if(!asisGuardia(grado, f)) return;
   if(asisMarca(grado, f, estId)===cod) return;
   commit(doc=>{
     const a = doc.asistencia = doc.asistencia || {}; a.reg = a.reg||{}; a.mot = a.mot||{};
     const k = grado+'|'+f; a.reg[k] = a.reg[k] || {};
+    asisSelloCorr(a, k, estId, a.reg[k][estId], cod);
     a.reg[k][estId] = cod;
     if(cod==='A') delete a.mot[k+'|'+estId];
   });
@@ -6225,7 +6446,7 @@ function asisAusentesHtml(){
     const obs = asisDatos().obs[g+'|'+f+'|'+e.id] || '';
     const pills = m!=='J' ? '' : ASIS_MOTIVOS_J.map(x=>`<button class="as-p ${cur===x?'on as-J':''}" onclick="asisMotivo('${esc(g)}','${f}','${e.id}','${esc(x)}')">${x}</button>`).join('');
     return `<tr><td style="font-weight:600;text-align:left">${esc(g)}</td><td>${n}</td><td style="text-align:left">${esc(nombresDe(e)+' '+apellidosDe(e))}</td>
-      <td style="text-align:left"><div class="as-bs" style="margin:0 0 6px;display:flex;gap:6px;flex-wrap:wrap">${['A','J'].map(c=>`<button class="as-b ${m===c?'as-'+c+' on':''}" onclick="asisCambiarTipo('${esc(g)}','${f}','${e.id}','${c}')">${ASIS_COD[c]}</button>`).join('')}</div>${pills?`<div class="as-mo" style="margin:0 0 6px">${pills}</div>`:''}<input style="width:100%" placeholder="Observaciones…" value="${esc(obs)}" onchange="asisObs('${esc(g)}','${f}','${e.id}',this.value)"></td></tr>`;
+      <td style="text-align:left"><div class="as-bs" style="margin:0 0 6px;display:flex;gap:6px;flex-wrap:wrap">${['A','J'].map(c=>`<button class="as-b ${m===c?'as-'+c+' on':''}" onclick="asisCambiarTipo('${esc(g)}','${f}','${e.id}','${c}')">${ASIS_COD[c]}</button>`).join('')}${(!asisPuedeMarcar(g,f) && asisPuedePedir(g,f)) ? `<button class="btn btn-sm" onclick="asisSolAbrir('${esc(g)}','${f}','${e.id}')">🔒 Pedir cambio</button>` : ''}</div>${pills?`<div class="as-mo" style="margin:0 0 6px">${pills}</div>`:''}<input style="width:100%" placeholder="Observaciones…" value="${esc(obs)}" onchange="asisObs('${esc(g)}','${f}','${e.id}',this.value)"></td></tr>`;
   }).join('');
   return filtros + `<div class="card"><div class="table-wrap"><table class="as-tabla as-aus">
     <thead><tr><th colspan="4" style="background:#EEF3FB;color:#12306E">LISTA DE ESTUDIANTES · Fecha: ${esc(asisFechaLarga(f))}</th></tr>
@@ -6536,17 +6757,19 @@ function asisPierdeCaja(g, f, hora){
 }
 function renderAsistencia(){
   if(_asisHoyAplicado !== asisHoyLocal()){ try{ asisAbrirHoy(); }catch(e){} }
-  if(!asisPuede()) return renderNoAccess();
-  const grados = DB.config.grados || [];
+  if(!asisAcceso()) return renderNoAccess();
+  const grados = asisGradosVisibles();
   const head = `<div class="page-head"><p class="page-eyebrow">Registro</p>
-    <h1 class="page-title">Asistencia <span class="as-lock">🔒 solo Mantenimiento</span></h1>
-    <p class="page-desc">Se marca por día y se cuenta por semana y por período. Presente, tardía y ausente justificado cuentan como asistencia; solo el ausente sin justificación es inasistencia.</p></div>`;
+    <h1 class="page-title">Asistencia ${asisPuede()?'<span class="as-lock">🔒 solo Mantenimiento</span>':''}</h1>
+    <p class="page-desc">${asisPuede()?'Se marca por día y se cuenta por semana y por período. Presente, tardía y ausente justificado cuentan como asistencia; solo el ausente sin justificación es inasistencia.':'Pasa la lista de tus grupos. Registro académico la revisa y la confirma; después de confirmada solo puedes editar las observaciones.'}</p></div>`;
   if(!grados.length) return head + `<div class="card"><p class="empty">Todavía no hay grados creados.</p></div>`;
   const grado = asisGradoSel(), p = asisPeriodoSel();
-  const tab = ['lista','semana','resumen','ausentes','pendientes','retiros','foto','clases'].includes(getPref('asisTab','lista')) ? getPref('asisTab','lista') : 'lista';
-  const _TABS = [['lista','Pase de lista'],['semana','Semana'],['resumen','Resumen del período'],['ausentes','Ausentes del día'],['pendientes','Fechas pendientes'],['retiros','Retiros temprano'],['foto','Subir foto de la semana'],['clases','Clases perdidas']];
+  const _TABS = asisTabsDisponibles();
+  const tab = _TABS.some(t=>t[0]===getPref('asisTab','lista')) ? getPref('asisTab','lista') : 'lista';
   const tabs = esMovil() ? `<div class="cm-sel"><select onchange="setPref('asisTab',this.value)">${_TABS.map(([k,t])=>`<option value="${k}" ${tab===k?'selected':''}>${t}</option>`).join('')}</select></div>` : `<div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;">
-    ${[['lista','Pase de lista'],['semana','Semana'],['resumen','Resumen del período'],['ausentes','Ausentes del día'],['pendientes','Fechas pendientes'],['retiros','Retiros temprano'],['foto','Subir foto de la semana'],['clases','Clases perdidas']].map(([k,t])=>`<button class="btn ${tab===k?'btn-primary':''}" onclick="setPref('asisTab','${k}')">${t}</button>`).join('')}</div>`;
+    ${_TABS.map(([k,t])=>`<button class="btn ${tab===k?'btn-primary':''}" onclick="setPref('asisTab','${k}')">${t}</button>`).join('')}</div>`;
+  if(tab==='solicitudes') return head + tabs + asisSolicitudesHtml() + asisSolModal();
+  if(tab==='confirmar') return head + tabs + asisPorConfirmarHtml();
   if(tab==='ausentes') return head + tabs + asisAusentesHtml();
   if(tab==='pendientes') return head + tabs + asisPendientesHtml();
   if(tab==='retiros') return head + tabs + asisRetirosHtml();
@@ -6560,7 +6783,7 @@ function renderAsistencia(){
   let cuerpo = '';
   if(tab==='resumen') cuerpo = asisResumenHtml(grado, p);
   else cuerpo = asisSemanaNav(p) + (tab==='lista' ? asisListaHtml(grado, p) : tab==='foto' ? asisFotoHtml(grado, p) : asisSemanaHtml(grado, p));
-  return head + tabs + filtros + rango + cuerpo;
+  return head + tabs + filtros + rango + cuerpo + asisSolModal();
 }
 function asisSemanaNav(p){
   const ss = asisSemanas(p), i = asisSemanaSel(p);
@@ -6573,38 +6796,49 @@ function asisListaHtml(grado, p){
   const f = asisDiaSel(sem);
   const ests = asisEstudiantes(grado, p);
   const libre = asisDatos().libre[f];
-  const dias = `<div class="as-sem"><span>Día:</span>${sem.map(d=>`<button class="btn btn-sm ${d===f?'btn-primary':''}" onclick="setPref('asisDia','${d}')">${asisNombreDia(d)} ${d.slice(8)}${asisEsLibre(d)?' ⛔':''}</button>`).join('')}</div>`;
+  const conf = asisConfirmada(grado, f), puedeM = asisPuedeMarcar(grado, f), puedeP = asisPuedePedir(grado, f), puedeO = asisPuedeObs(grado, f);
+  const dias = `<div class="as-sem"><span>Día:</span>${sem.map(d=>`<button class="btn btn-sm ${d===f?'btn-primary':''}" onclick="setPref('asisDia','${d}')">${asisNombreDia(d)} ${d.slice(8)}${asisEsLibre(d)?' ⛔':''}${asisConfirmada(grado,d)?' 🔒':''}</button>`).join('')}</div>`;
   const acciones = `<div class="btn-row" style="margin:6px 0 10px;">
-    <button class="btn btn-primary" onclick="asisTodosPresentes('${esc(grado)}',${p},'${f}')">✓ Todos presentes</button>
-    <button class="btn" onclick="asisAlternarLibre('${f}')">${libre?'Quitar día sin clase':'Día sin clase (feriado)'}</button></div>`;
+    ${puedeM?`<button class="btn btn-primary" onclick="asisTodosPresentes('${esc(grado)}',${p},'${f}')">✓ Todos presentes</button>`:''}
+    ${asisPuede() && !conf?`<button class="btn" onclick="asisAlternarLibre('${f}')">${libre?'Quitar día sin clase':'Día sin clase (feriado)'}</button>`:''}</div>`;
   if(libre) return dias + acciones + `<div class="card"><p class="empty">${esc(asisNombreDia(f))} ${asisFechaCorta(f)} marcado sin clases: ${esc(libre)}. No cuenta en los días del período.</p></div>`;
   const filas = ests.map((e,i)=>{
     const m = asisMarca(grado, f, e.id);
-    const btns = esMovil()
-      ? ['P','T','J','A'].map(c=>`<button class="as-bm as-${c} ${m===c?'on':''}" title="${ASIS_COD[c]}" onclick="asisMarcar('${esc(grado)}','${f}','${e.id}','${c}')">${c}</button>`).join('')
-      : ['P','T','A','J'].map(c=>`<button class="as-b ${m===c?'as-'+c+' on':''}" onclick="asisMarcar('${esc(grado)}','${f}','${e.id}','${c}')">${ASIS_COD[c]}</button>`).join('');
+    const btns = puedeM
+      ? (esMovil()
+        ? ['P','T','J','A'].map(c=>`<button class="as-bm as-${c} ${m===c?'on':''}" title="${ASIS_COD[c]}" onclick="asisMarcar('${esc(grado)}','${f}','${e.id}','${c}')">${c}</button>`).join('')
+        : ['P','T','A','J'].map(c=>`<button class="as-b ${m===c?'as-'+c+' on':''}" onclick="asisMarcar('${esc(grado)}','${f}','${e.id}','${c}')">${ASIS_COD[c]}</button>`).join(''))
+      : `${m?asisChip(m,true)+' <span class="nota-chica">'+esc(ASIS_COD[m])+'</span>':'<span class="as-c as-v">·</span>'}${puedeP?` <button class="btn btn-sm" onclick="asisSolAbrir('${esc(grado)}','${f}','${e.id}')">Pedir cambio</button>`:''}`;
     let mot = '';
     if(m==='J'){
       const cur = asisDatos().mot[grado+'|'+f+'|'+e.id] || '';
-      const lista = ASIS_MOTIVOS_J;
-      mot = `<div class="as-mo">Motivo: ${lista.map(x=>`<button class="as-p ${cur===x?'on as-J':''}" onclick="asisMotivo('${esc(grado)}','${f}','${e.id}','${esc(x)}')">${x}</button>`).join('')}</div>`;
+      mot = puedeM
+        ? `<div class="as-mo">Motivo: ${ASIS_MOTIVOS_J.map(x=>`<button class="as-p ${cur===x?'on as-J':''}" onclick="asisMotivo('${esc(grado)}','${f}','${e.id}','${esc(x)}')">${x}</button>`).join('')}</div>`
+        : (cur ? `<div class="as-mo">Motivo: <b>${esc(cur)}</b></div>` : '');
     }
-    return `<div class="as-r"><div class="as-top"><span>${i+1}. ${esc(asisNombre(e))}</span><span class="as-bs">${btns}</span></div>${mot}</div>`;
+    const obs = asisDatos().obs[grado+'|'+f+'|'+e.id] || '';
+    const obsH = ((m==='T'||m==='A'||m==='J') && puedeO)
+      ? `<div style="margin:6px 0 0"><input style="width:100%" placeholder="Observaciones…" value="${esc(obs)}" onchange="asisObs('${esc(grado)}','${f}','${e.id}',this.value)"></div>`
+      : (obs ? `<div class="nota-chica" style="margin-top:4px">Obs.: ${esc(obs)}</div>` : '');
+    const camb = asisCambDe(grado, f, e.id).map(x=>`<div class="nota-chica" style="margin-top:4px;color:#8A5A00">✏️ <b>${esc(x.nombre||'')}</b> modificó: ${x.de?esc(ASIS_COD[x.de]):'sin marca'} → ${x.a?esc(ASIS_COD[x.a]):'sin marca'} · ${esc(asisFechaHoraTxt(x.ts))}</div>`).join('');
+    return `<div class="as-r"><div class="as-top"><span>${i+1}. ${esc(asisNombre(e))}</span><span class="as-bs">${btns}</span></div>${camb}${mot}${obsH}</div>`;
   }).join('');
   const cuenta = {P:0,T:0,A:0,J:0}; ests.forEach(e=>{ const m = asisMarca(grado,f,e.id); if(m) cuenta[m]++; });
-  const leyenda = esMovil() ? `<div class="as-leg"><span><i style="background:#2e9b5a"></i>P Presente</span><span><i style="background:#e0a21c"></i>T Tardía</span><span><i style="background:#3b7be0"></i>J Justificado</span><span><i style="background:#d0393e"></i>A Ausente</span></div>` : '';
-  return dias + acciones + leyenda + (filas || '<div class="card"><p class="empty">No hay estudiantes en esta aula.</p></div>') +
-    `<div class="as-resumen-dia">Hoy: ${cuenta.P} presentes · ${cuenta.T} tardías · ${cuenta.A} ausentes sin justificación · ${cuenta.J} ausentes justificados</div>` + (filas ? ASIS_BTN_GUARDAR : '');
+  const leyenda = (esMovil() && puedeM) ? `<div class="as-leg"><span><i style="background:#2e9b5a"></i>P Presente</span><span><i style="background:#e0a21c"></i>T Tardía</span><span><i style="background:#3b7be0"></i>J Justificado</span><span><i style="background:#d0393e"></i>A Ausente</span></div>` : '';
+  const confBtn = (filas && !conf && asisPuedeConfirmar(grado, f) && asisDiaTieneLista(grado, f))
+    ? `<div style="margin:12px 0 4px"><button class="btn btn-primary" style="width:100%;font-size:16px;padding:12px;background:#2A7A5A;border-color:#2A7A5A" onclick="asisConfirmar('${esc(grado)}','${f}')">✅ Confirmar asistencia del día</button><p class="nota-chica" style="margin:6px 0 0;text-align:center">Al confirmar se cierra: solo se podrán editar las observaciones.</p></div>` : '';
+  return dias + asisBannerDia(grado, f) + acciones + leyenda + (filas || '<div class="card"><p class="empty">No hay estudiantes en esta aula.</p></div>') +
+    `<div class="as-resumen-dia">Hoy: ${cuenta.P} presentes · ${cuenta.T} tardías · ${cuenta.A} ausentes sin justificación · ${cuenta.J} ausentes justificados</div>` + ((filas && (puedeM||puedeO)) ? ASIS_BTN_GUARDAR : '') + confBtn;
 }
 function asisSemanaHtml(grado, p){
   const ss = asisSemanas(p), sem = ss[asisSemanaSel(p)] || [];
   const ests = asisEstudiantes(grado, p);
-  const th = sem.map(d=>`<th>${asisNombreDia(d)} ${d.slice(8)}${asisEsLibre(d)?'<br><small>sin clase</small>':''}</th>`).join('');
+  const th = sem.map(d=>`<th>${asisNombreDia(d)} ${d.slice(8)}${asisConfirmada(grado,d)?' 🔒':''}${asisEsLibre(d)?'<br><small>sin clase</small>':''}</th>`).join('');
   const filas = ests.map((e,i)=>{
     const celdas = sem.map(d=>{
       if(asisEsLibre(d)) return `<td class="as-libre">—</td>`;
       const m = asisMarca(grado, d, e.id);
-      return `<td><button class="as-cel" onclick="asisCiclo('${esc(grado)}','${d}','${e.id}')">${m?asisChip(m):'<span class="as-c as-v">·</span>'}</button></td>`;
+      return `<td><button class="as-cel" ${asisPuedeMarcar(grado,d)?`onclick="asisCiclo('${esc(grado)}','${d}','${e.id}')"`:'disabled style="cursor:default"'}>${m?asisChip(m):'<span class="as-c as-v">·</span>'}</button></td>`;
     }).join('');
     const cn = {A:0,T:0,J:0}; sem.forEach(d=>{ const m = asisMarca(grado,d,e.id); if(cn[m]!==undefined) cn[m]++; });
     const t = [cn.A?cn.A+'A':'', cn.T?cn.T+'T':'', cn.J?cn.J+'J':''].filter(Boolean).join(' · ') || '—';
@@ -6612,7 +6846,7 @@ function asisSemanaHtml(grado, p){
   }).join('');
   const lg = ['P','A','T','J'].map(c=>`<span>${asisChip(c)} ${ASIS_COD[c]}</span>`).join('');
   return `<div class="table-wrap"><table class="as-tabla"><thead><tr><th>Estudiante</th>${th}<th>Semana</th></tr></thead><tbody>${filas}</tbody></table></div>
-    <div class="as-lg">${lg}<br>Toca una casilla para cambiarla (vacío → P → T → A → J).</div>` + ASIS_BTN_GUARDAR;
+    <div class="as-lg">${lg}<br>Toca una casilla para cambiarla (vacío → P → T → A → J). Los días con 🔒 ya están confirmados: para cambiarlos pide aprobación desde “Pase de lista”.</div>` + ASIS_BTN_GUARDAR;
 }
 function asisResumenHtml(grado, p){
   const ests = asisEstudiantes(grado, p);
@@ -6892,7 +7126,7 @@ function renderComplemento(){
 
 const NAV_ITEMS = [
   {id:'panel', label:'Panel principal'},
-  {id:'parvularia', label:'🧸 Parvularia'},
+  {id:'parvularia', label:'🧸 Evaluación Parvularia'},
   {id:'estudiantes', label:'Estudiantes'},
   {id:'asistencia', label:'Asistencia'},
   {id:'reportes', label:'Conducta'},
@@ -6909,12 +7143,18 @@ const NAV_ITEMS = [
   {id:'bitacora', label:'Bitácora del sistema'},
   {id:'personalizar', label:'Personalizar'},
 ];
+/* Asistencia va de segunda en el menú (después del Panel principal), salvo para Dirección y las docentes de Parvularia */
+function navOrden(lista){
+  if(isAdmin(currentUser) || parvEsDoc(currentUser)) return lista;
+  const i = lista.findIndex(n=>n.id==='asistencia'); if(i<2) return lista;
+  const out = lista.slice(); const it = out.splice(i,1)[0]; const j = out.findIndex(n=>n.id==='panel'); out.splice(j+1,0,it); return out;
+}
 function navLabel(n){ return (n.id==='seguimiento' && !verSeguimientoTodos(currentUser)) ? 'Mi seguimiento' : n.label; }
 function navAllowed(id){
   if(id==='parvularia') return parvPuede(currentUser);
   if(id==='horarios') return false;   // Horarios se abre desde el Panel principal
   if(parvEsDoc(currentUser) && ['panel','asistencia','reportes','mensajes','averias','soporte'].indexOf(id)<0) return false;   // docentes de Parvularia: menú reducido
-  if(id==='asistencia') return asisPuede();
+  if(id==='asistencia') return asisAcceso();
   if(id==='bitacora') return canManageAcademicData(currentUser);
   if(id==='personalizar') return !esRegAcademico(currentUser) && (canManageAcademicData(currentUser) || puedePersonalizarMensajes(currentUser));
   if(id==='docentes') return canManageAcademicData(currentUser);
@@ -6926,7 +7166,7 @@ function navAllowed(id){
 }
 
 function renderLayout(){
-  const nav = NAV_ITEMS.filter(n=>navAllowed(n.id) && !(n.id==='seguimiento' && !verSeguimientoTodos(currentUser)));   // 'Mi seguimiento' se abre desde el Panel principal
+  const nav = navOrden(NAV_ITEMS.filter(n=>navAllowed(n.id) && !(n.id==='seguimiento' && !verSeguimientoTodos(currentUser))));   // 'Mi seguimiento' se abre desde el Panel principal
   return `
   <div class="layout">
     <div class="sidebar">
@@ -11007,7 +11247,7 @@ function renderInicioMosaico(){
   const aj = DB.ajustes || {};
   const hora = new Date().getHours();
   const saludo = hora<12 ? 'Buenos días' : (hora<19 ? 'Buenas tardes' : 'Buenas noches');
-  const tiles = NAV_ITEMS.filter(n=>n.id!=='panel' && !(n.id==='seguimiento' && !verSeguimientoTodos(currentUser)) && navAllowed(n.id)).map(n=>{
+  const tiles = navOrden(NAV_ITEMS.filter(n=>n.id!=='panel' && !(n.id==='seguimiento' && !verSeguimientoTodos(currentUser)) && navAllowed(n.id))).map(n=>{
     const c = PANELES_NOTIFICABLES.some(p=>p.id===n.id) ? contadorPanelDocente(n.id) : 0;
     return `<div class="im-tile" onclick="goTo('${n.id}')">${c>0?`<i>${c>99?'99+':c}</i>`:''}<u>${INICIO_ICONOS[n.id]||'•'}</u><span>${esc(navLabel(n))}</span></div>`;
   }).join('') + (currentUser && !sesionEstudiante ? `<div class="im-tile" onclick="goTo('${isAdmin(currentUser)&&asisPuede()?'horarios':'horarioVer'}')"><u>🗓</u><span>Horarios por grados</span></div>` : '');
@@ -11211,7 +11451,7 @@ function parvEjecutarImprimir(){
 function renderParvularia(){
   if(!parvPuede()) return renderNoAccess();
   const S = parvEstado();
-  if(!S.grupos.length) return `<div class="page-head"><p class="page-eyebrow">🧸 Parvularia</p><h1 class="page-title">Parvularia</h1></div><div class="card"><p class="empty">Todavía no tienes grupos de Parvularia asignados.</p></div>`;
+  if(!S.grupos.length) return `<div class="page-head"><p class="page-eyebrow">🧸 Evaluación Parvularia</p><h1 class="page-title">Evaluación Parvularia</h1></div><div class="card"><p class="empty">Todavía no tienes grupos de Parvularia asignados.</p></div>`;
   const matsTxt = S.mats.length ? `<p class="page-desc">Solo puedes evaluar tu materia en ${esc(S.g)}. Las demás áreas las evalúa la docente titular.</p>` : `<p class="page-desc">Evaluación de ${esc(S.grupos.join(', '))} · Año escolar ${esc((DB.ajustes&&DB.ajustes.anio)||'')}</p>`;
   const tab = (id,t)=>`<button class="btn ${S.tab===id?'btn-primary':''}" onclick="viewState.pvTab='${id}'; render();">${t}</button>`;
   const selEst = S.tab==='ajustes' ? '' : `<div class="field"><label>Estudiante</label><select onchange="viewState.pvEst=this.value; render();">${S.ests.map(e=>`<option value="${e.id}" ${e.id===S.est?'selected':''}>${esc(parvNombreEst(e))}</option>`).join('')}</select></div>`;
@@ -11221,13 +11461,28 @@ function renderParvularia(){
   return `<style>.pv-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}.pv-t{font-size:14px;flex:1}.pv-btns{display:flex;gap:6px;flex-shrink:0}.pv-b{min-width:96px}.pv-b.pv-on{background:#0B2A5B!important;border-color:#0B2A5B!important;color:#fff!important;font-weight:700}
   .pv-mt{font-weight:700;font-size:14px;color:#0B2A5B;line-height:1.4}.pv-n{display:inline-block;background:#0B2A5B;color:#fff;border-radius:50%;width:22px;height:22px;text-align:center;line-height:22px;font-size:12px;margin-right:8px}.pv-md{font-size:13px;background:#F3F5FA;border-radius:8px;padding:8px 10px;line-height:1.4}.pv-doc{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
   @media(max-width:700px){.pv-row{flex-direction:column;align-items:flex-start}.pv-btns{width:100%}.pv-b{flex:1;min-width:0}}</style>
-  <div class="page-head" style="margin-bottom:14px"><p class="page-eyebrow">🧸 Parvularia</p><h1 class="page-title">${S.mats.length?esc((((currentUser.parv||{}).materias)||[]).join(', ')):'Evaluación por indicadores de logro'}</h1>${matsTxt}</div>
+  <div class="page-head" style="margin-bottom:14px"><p class="page-eyebrow">🧸 Evaluación Parvularia</p><h1 class="page-title">${S.mats.length?esc((((currentUser.parv||{}).materias)||[]).join(', ')):'Evaluación por indicadores de logro'}</h1>${matsTxt}</div>
   ${S.grupos.length>1?`<div class="btn-row" style="margin-bottom:12px">${S.grupos.map(g=>`<button class="btn ${g===S.g?'btn-primary':''}" onclick="viewState.pvG='${g}'; viewState.pvEst=''; render();">${g}</button>`).join('')}</div>`:''}
   <div class="btn-row" style="margin-bottom:12px">${tab('boleta','Boleta del colegio')}${S.puedeMined?tab('mined','Informe MINED'):''}${S.esAdm?tab('ajustes','Ajustes'):''}</div>
   <div class="filters" style="margin-bottom:12px">${selEst}${selT}</div>
-  ${cuerpo}${btnImp}${parvImprimirModal(S)}`;
+  ${cuerpo}${(S.tab==='boleta'||S.tab==='mined') && S.est ? PARV_BTN_GUARDAR : ''}${btnImp}${parvImprimirModal(S)}`;
 }
 
+/* Botón "Guardar": lo marcado se guarda solo; el botón confirma que ya quedó guardado en la nube */
+const PARV_BTN_GUARDAR = `<div style="margin:14px 0 4px"><button class="btn btn-primary" id="pv_btn_guardar" style="width:100%;font-size:16px;padding:12px" onclick="parvGuardar()">💾 Guardar evaluación</button><p class="nota-chica" id="pv_msg_guardar" style="margin:6px 0 0;text-align:center">Lo que marcas se guarda solo; este botón confirma que ya quedó guardado.</p></div>`;
+let _parvGuardando = false;
+async function parvGuardar(){
+  if(_parvGuardando) return;
+  _parvGuardando = true;
+  const b = document.getElementById('pv_btn_guardar'); if(b){ b.disabled = true; b.textContent = 'Guardando…'; }
+  let ok = false;
+  try{ ok = await esperarGuardado(15000); }catch(e){}
+  _parvGuardando = false;
+  const b2 = document.getElementById('pv_btn_guardar'), m2 = document.getElementById('pv_msg_guardar');
+  if(b2){ b2.disabled = false; b2.textContent = ok ? '✓ Evaluación guardada' : '💾 Guardar evaluación'; }
+  if(m2) m2.textContent = ok ? 'Guardado y confirmado a las '+new Date().toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'})+'.' : 'No se pudo confirmar todavía (internet lento). No cierres la página: se seguirá intentando.';
+  showToast(ok ? '✓ Evaluación guardada.' : '⏳ Aún no se confirma el guardado. No cierres la página.');
+}
 /* ---- Impresión: boleta del colegio (3 estilos) e Informe MINED ---- */
 function parvAnioTxt(){
   const a = String((DB.ajustes&&DB.ajustes.anio)||new Date().getFullYear()).trim();
@@ -11389,6 +11644,12 @@ function mensajesNuevos(){
       if(!ok[key] && !miVista && (Date.now()-Date.parse(r.ts||0))<treinta) out.push({key, rid:r.id, ts:r.ts, icono:'📝', titulo:'Nuevo reporte', resto:' en su grado de orientación ('+r.grado+')', sub:(r.nivel?String(r.nivel).charAt(0).toUpperCase()+String(r.nivel).slice(1)+' · ':'')+(r.estudiante||'')});
     }
   });
+  asisSolicLista().forEach(x=>{
+    if(x.por!==u.id || x.estado==='pend' || !x.resp) return;
+    const key = 's|'+x.id; if(ok[key]) return;
+    const e = (DB.estudiantes||[]).find(z=>z.id===x.estId);
+    out.push({key, tipo:'asis', ts:x.resp.ts, icono:x.estado==='aprob'?'✅':'✕', titulo:x.estado==='aprob'?'Solicitud aprobada':'Solicitud rechazada', resto:' · cambio de asistencia', sub:(e?asisNombre(e)+' · ':'')+x.grado+' · '+asisFechaCorta(x.fecha)+(x.estado==='rech'&&x.resp.nota?' · Motivo: '+x.resp.nota:'')+' · '+(x.resp.nombre||'Dirección')});
+  });
   return out.sort((a,b)=>String(b.ts).localeCompare(String(a.ts))).slice(0,8);
 }
 function mensajeEnterado(key, sinRender){
@@ -11412,7 +11673,7 @@ function renderMensajesNuevos(){
   const ms = mensajesNuevos();
   if(!ms.length) return '';
   return `<div class="pn-sec">Mensajes nuevos</div>${ms.map(m=>`<div class="pn-msg"><div style="flex:1;min-width:0">${m.icono} <b>${esc(m.titulo)}</b>${esc(m.resto)}<span class="pn-sub">${esc(m.sub)}</span></div>
-    <button class="btn btn-sm" onclick="mensajeEnterado('${esc(m.key)}')">✓ ${textoEnterado(currentUser)}</button><button class="btn btn-sm btn-primary" onclick="mensajeVer('${esc(m.key)}','${esc(m.rid)}')">Ver reporte</button></div>`).join('')}`;
+    <button class="btn btn-sm" onclick="mensajeEnterado('${esc(m.key)}')">✓ ${m.tipo==='asis' ? 'Aceptar' : textoEnterado(currentUser)}</button>${m.tipo==='asis' ? '' : `<button class="btn btn-sm btn-primary" onclick="mensajeVer('${esc(m.key)}','${esc(m.rid)}')">Ver reporte</button>`}</div>`).join('')}`;
 }
 /* ---- Horarios: elegir grado o docente ---- */
 function horEsDocente(t){ const c = String((t&&t.cargo)||'').trim().toLowerCase(); return !!t && t.tipo==='docente' && !t.regAcademico && (c===''||c==='docente'); }
@@ -11523,7 +11784,7 @@ function renderPanel(){
   let cuerpo = '';
   if(tab==='resumen'){
     cuerpo = fila + avisoConectar + (adm
-      ? renderPmodAdmin() + renderEnviarAviso() + filaDos + renderHorariosCard() + renderAprobarBienvenidas()
+      ? asisTarjetaSolic() + renderPmodAdmin() + renderEnviarAviso() + filaDos + renderHorariosCard() + renderAprobarBienvenidas()
       : renderMensajesNuevos().replace('class="pn-sec"','class="pn-sec" style="margin-top:0"') + renderEnviarAviso() + filaDos + renderHorariosCard());
   }else if(tab==='aulas') cuerpo = aulas + asigs + renderVistaEstudianteCard();
   else if(tab==='seguridad') cuerpo = renderControlPausa() + renderCopiasSeguridad() + renderSeguridadAcceso() + renderRegistroTerminos() + renderRegistroAccesos();
@@ -18946,7 +19207,7 @@ function asisFotoGuardar(){
     for(const r of S.rows){ if(!r.estId) continue; if(vistos[r.estId]){ showToast('Hay un estudiante repetido en dos filas'+tit+'. Corrígelo antes de guardar.'); return; } vistos[r.estId] = 1; }
     const du = {}; for(const c of S.cols){ if(du[c.dow]){ showToast('Hay dos columnas con el mismo día'+tit+'. Corrígelo antes de guardar.'); return; } du[c.dow] = 1; }
   }
-  let dias = 0;
+  let dias = 0, omitidos = 0;
   commit(doc=>{
     const a = doc.asistencia = doc.asistencia || {}; a.reg = a.reg||{}; a.mot = a.mot||{}; a.libre = a.libre||{};
     rev.semanas.forEach(S=>{
@@ -18954,15 +19215,17 @@ function asisFotoGuardar(){
       S.cols.forEach((c,ci)=>{
         const f = asisFotoFecha(c.dow, S.semIdx);
         if(!f || a.libre[f]) return;
+        if(a.conf && a.conf[rev.grado+'|'+f] && !asisEsAprobador()){ omitidos++; return; }
         if(!S.rows.some(r=>r.estId && r.m[ci])) return;
         const k = rev.grado+'|'+f; a.reg[k] = a.reg[k] || {};
-        S.rows.forEach(r=>{ const m = r.m[ci]; if(!r.estId || !m) return; a.reg[k][r.estId] = m; if(m==='P'||m==='T') delete a.mot[k+'|'+r.estId]; });
+        asisSelloPor(a, k);
+        S.rows.forEach(r=>{ const m = r.m[ci]; if(!r.estId || !m) return; asisSelloCorr(a, k, r.estId, a.reg[k][r.estId], m); a.reg[k][r.estId] = m; if(m==='P'||m==='T') delete a.mot[k+'|'+r.estId]; });
         dias++;
       });
     });
   });
   viewState.fotoRev = null; viewState.fotoEstado = '';
-  showToast(dias ? 'Asistencia guardada: '+dias+' día'+(dias>1?'s':'')+'.' : 'No había días para guardar.');
+  showToast((dias ? 'Asistencia guardada: '+dias+' día'+(dias>1?'s':'')+'.' : 'No había días para guardar.') + (omitidos ? ' '+omitidos+' día(s) ya confirmados no se cambiaron.' : ''));
   setPref('asisTab','semana');
 }
 function asisFotoHtml(grado, p){
