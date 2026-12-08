@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-08-1300">
+<meta name="app-version" content="2026-12-08-1500">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -173,22 +173,20 @@
   .bol-verde{ color:#000; }
   .bol-rojo{ color:#C62828 !important; font-weight:700; background:#FDE8E8 !important; }
   .bol-alto{ color:#0a7a3f !important; font-weight:700; background:#D8F1E2 !important; }
-  /* Boleta con color: azul y celeste */
+  /* Boleta con color: azul marino del colegio y rojo muy fino */
   .boleta-hoja{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-  .boleta-hoja .boleta-cab{ border-bottom:3px solid #2F5FB3 !important; }
-  .boleta-hoja .boleta-colegio{ color:#1e3a6e; }
-  .boleta-hoja .boleta-ident{ background:#EEF4FF; border-radius:8px; padding:8px 12px; margin:8px 0; border-bottom:none !important; }
-  .boleta-hoja .bol-tabla th{ background:#2F5FB3; color:#fff; border-color:#2F5FB3; }
-  .boleta-hoja .bol-tabla th, .boleta-hoja .bol-tabla td, .boleta-hoja .bol-mini th, .boleta-hoja .bol-mini td{ border-color:#c9d5ec; }
-  .boleta-hoja .bol-tabla tbody tr:nth-child(even) td{ background:#F3F7FE; }
-  .boleta-hoja .bol-tabla .bol-mat{ color:#1d2a44; font-weight:600; }
-  .boleta-hoja .bol-tabla tr.bol-total td{ background:#DCE8FB; color:#000; }
-  .boleta-hoja .bol-mini th{ background:#5B9BD5; color:#fff; border-color:#5B9BD5; }
-  .boleta-hoja .boleta-col-lateral table:nth-of-type(2) th{ background:#4A86C5; border-color:#4A86C5; }
-  .boleta-hoja .boleta-col-lateral table:nth-of-type(3) th{ background:#3F7BBD; border-color:#3F7BBD; }
-  .boleta-hoja .boleta-col-lateral table:nth-of-type(4) th{ background:#3A72B0; border-color:#3A72B0; }
-  .boleta-hoja .bol-mini td{ background:#F4F9FE; }
-  .boleta-hoja .bol-obs{ background:#FFFBEA; border-color:#F0DC8C; }
+  .boleta-hoja .boleta-cab{ border-bottom:3px solid #14284B !important; position:relative; margin-bottom:9px; }
+  .boleta-hoja .boleta-cab::after{ content:''; position:absolute; left:0; right:0; bottom:-6px; height:1.5px; background:#B3262E; }
+  .boleta-hoja .boleta-colegio{ color:#14284B; }
+  .boleta-hoja .boleta-ident{ background:#F3F4F7; border-left:4px solid #B3262E; border-radius:0; padding:8px 12px; margin:8px 0; border-bottom:none !important; }
+  .boleta-hoja .bol-tabla th{ background:#14284B; color:#fff; border-color:#14284B; }
+  .boleta-hoja .bol-tabla th, .boleta-hoja .bol-tabla td, .boleta-hoja .bol-mini th, .boleta-hoja .bol-mini td{ border-color:#B8BFCC; }
+  .boleta-hoja .bol-tabla tbody tr:nth-child(even) td{ background:#F6F7FA; }
+  .boleta-hoja .bol-tabla .bol-mat{ color:#14284B; font-weight:600; }
+  .boleta-hoja .bol-tabla tr.bol-total td{ background:#E4E8F0; color:#000; }
+  .boleta-hoja .bol-mini th, .boleta-hoja .boleta-col-lateral table:nth-of-type(n) th{ background:#14284B; color:#fff; border-color:#14284B; }
+  .boleta-hoja .bol-mini td{ background:#fff; }
+  .boleta-hoja .bol-obs{ background:#FAFAFB; border-color:#D5D9E2; border-left:4px solid #B3262E; border-radius:0; }
   .bol-in{ width:100%; padding:2px 5px; font-size:11.5px; border:1px solid transparent;
     background:transparent; border-radius:4px; }
   .bol-in:hover{ border-color:var(--line); background:#fff; }
@@ -1217,7 +1215,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-08-1300';
+const APP_VERSION = '2026-12-08-1500';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1314,10 +1312,10 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
-  {v:'2026-12-08-1300', items:[
+  {v:'2026-12-08-1500', items:[
     {t:'Descargar período con PDF', x:'Al descargar un período ahora puedes incluir también los PDF de calificaciones, conducta, reportes, asistencia y boletas, todo junto en un solo .zip con el Excel. Si prefieres solo el Excel, desmarca la casilla.', panel:'panel', para:'todos'}
   ]},
-  {v:'2026-12-08-1300', items:[
+  {v:'2026-12-08-1500', items:[
     {t:'Confirmación de asistencia', x:'Los docentes pasan la lista y Registro académico la revisa y la confirma. Una vez confirmada se cierra: solo se pueden editar las observaciones. Para cambiar una marca hay que enviar una solicitud con la justificación y Dirección la aprueba o la rechaza.', panel:'asistencia', para:'asis'}
   ]},
   {v:'2026-12-08-0800', items:[
@@ -3088,7 +3086,7 @@ async function pdfDesdeHtml(html, sel, orient, post){
   const idoc = ifr.contentDocument;
   const css = pdfCssAlcance(idoc, '.pdfx');
   const estilo = document.createElement('style');
-  estilo.textContent = css + '.pdfx{height:auto!important;background:#fff!important;padding:0!important;margin:0!important;} .pdfx .pagina,.pagina.pdfx,.pdfx .hoja{box-shadow:none!important;} .pdfx .pagina,.pagina.pdfx{margin:0!important;}';
+  estilo.textContent = '.pdfx *{all:revert;}' + css + '.pdfx{height:auto!important;background:#fff!important;padding:0!important;margin:0!important;} .pdfx .pagina,.pagina.pdfx,.pdfx .hoja{box-shadow:none!important;} .pdfx .pagina,.pagina.pdfx{margin:0!important;}';
   document.head.appendChild(estilo);
   const fuente = document.createElement('div');
   fuente.innerHTML = idoc.body.innerHTML;
@@ -4619,6 +4617,7 @@ function contarTareasPendientesDocente(){
 }
 function contadorPanelDocente(id){
   if(!notifActiva(id)) return 0;
+  if(esPropietario(currentUser) && (id==='tareas' || id==='reportes')) return 0;   // Mantenimiento: sin numeritos de Registro/Alertas ni de Conducta
   if(id==='averias')  return contarAveriasPendientes(currentUser);
   if(id==='mensajes') return contarMensajesNoLeidos(currentUser.id);
   if(id==='soporte')  return contarSoportePendientes(currentUser);
@@ -4653,7 +4652,7 @@ function renderNotificacionesModal(){
       <button class="modal-close" onclick="${cerrar}">×</button>
       <h3 class="modal-title">🔔 Notificaciones</h3>
       <p class="nota-chica" style="margin-top:-6px;">Elegí de cuáles paneles querés ver el numerito de pendientes. Es una preferencia de este dispositivo.</p>
-      ${PANELES_NOTIFICABLES.map(p=>`
+      ${PANELES_NOTIFICABLES.filter(p=>!(esPropietario(currentUser) && (p.id==='tareas' || p.id==='reportes'))).map(p=>`
         <label class="check-chip" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding:10px 12px;">
           <span>${esc(p.label)}</span>
           <input type="checkbox" ${notifActiva(p.id)?'checked':''} onchange="setPref('notif_${p.id}', this.checked); actualizarBadgeApp();">
@@ -9766,7 +9765,7 @@ function marcaRad(activo){ return activo ? '<span class="rad on"></span>' : '<sp
    llenar a mano), igual se ven las "n" líneas vacías por el alto mínimo. */
 function lineasRep(texto, n, q){
   const t = q(texto||'').replace(/\n/g, '<br>');
-  const alto = 15 * n;
+  const alto = 22 * n;
   return `<div class="lineas rayado" style="min-height:${alto}px;">${t}</div>`;
 }
 /* Arial 14 en descripción y acuerdos; si el texto es largo, baja lo justo
@@ -9781,8 +9780,8 @@ function ptTexto(txt, base){
 }
 function reporteF1(r, aj, q){
   const sit = r ? (r.situaciones||[]) : [], ant = r ? (r.antecedentes||[]) : [], acc = r ? (r.acciones||[]) : [];
-  const ptDesc = ptTexto(r?r.descripcion:'', 11.5);
-  const ptAcu  = ptTexto(r?r.acuerdosAlumno:'', 11.5);
+  const ptDesc = ptTexto(r?r.descripcion:'', 11);
+  const ptAcu  = ptTexto(r?r.acuerdosAlumno:'', 11);
   const f = (r && r.fecha) ? r.fecha.split('-') : ['','',''];
   return `
   <div class="pagina"><div class="hoja">
@@ -9819,20 +9818,19 @@ function reporteF1(r, aj, q){
 }
 function reporteF2(r, aj, q){
   const sit = r ? (r.situaciones||[]) : [], ant = r ? (r.antecedentes||[]) : [];
-  const ptD = ptTexto(r?r.descripcion:'', 12), ptA = ptTexto(r?r.acuerdosAlumno:'', 12);
   const col = (lista, m) => `<div class="opcs">${lista.map(t=>`<div class="opc">${marcaRad(m.indexOf(t)>=0)}<span>${q(t)}</span></div>`).join('')}</div>`;
   return `
-  <div class="pagina"><div class="hoja">
+  <div class="pagina"><div class="hoja hojafull">
     ${cabReporte(r, aj, q, 'F2')}
     <div class="marco">
       <p class="titm">Situación presentada</p>${col(opcionesF2().situacion, sit)}
       <p class="titm">Antecedentes</p>${col(opcionesF2().antecedentes, ant)}
-      <p class="titm">Acciones que se tomaron al momento de intervenir</p>${lineasRep(r?r.medida:'', 3, q)}
+      <p class="titm">Acciones que se tomaron al momento de intervenir</p>${lineasRep(r?r.medida:'', 4, q)}
       <p class="titm">Descripción breve de la situación</p>
-      <div style="font-size:${ptD}pt;">${lineasRep(r?r.descripcion:'', 4, q)}</div>
+      ${lineasRep(r?r.descripcion:'', 5, q)}
       <p class="titm">Acuerdos y compromisos</p>
-      <div class="acu"><span class="etiq">Del padre de Familia</span>${lineasRep(r?r.acuerdosPadres:'', 2, q)}</div>
-      <div class="acu"><span class="etiq">Del Estudiante</span>${lineasRep(r?r.acuerdosAlumno:'', 2, q)}</div>
+      <div class="acu"><span class="etiq">Del padre de Familia</span>${lineasRep(r?r.acuerdosPadres:'', 3, q)}</div>
+      <div class="acu"><span class="etiq">Del Estudiante</span>${lineasRep(r?r.acuerdosAlumno:'', 3, q)}</div>
       <p class="titm">Firmas</p>
       <div class="firmas2">
         <div><span class="ln2"></span><p>Docente</p><p class="nom">${r?q(r.docente):''}</p></div>
@@ -9842,36 +9840,33 @@ function reporteF2(r, aj, q){
   </div></div>`;
 }
 function reporteF3(r, aj, q){
-  const ptD = ptTexto(r?r.descripcion:'', 11.5), ptA = ptTexto(r?r.acuerdosAlumno:'', 11.5);
   return `
-  <div class="pagina"><div class="hoja">
+  <div class="pagina"><div class="hoja hojafull">
     ${cabReporte(r, aj, q, 'F3')}
     <div class="marco">
       <div class="cajaredonda"><p class="titm">Descripción del incidente</p>
-        <div style="font-size:${ptD}pt;">${lineasRep(r?r.descripcion:'', 7, q)}</div></div>
+        ${lineasRep(r?r.descripcion:'', 9, q)}</div>
       <div class="cajaredonda"><p class="titm">Acuerdos</p>
-        <div style="font-size:${ptA}pt;">${lineasRep(r?r.acuerdosAlumno:'', 8, q)}</div></div>
+        ${lineasRep(r?r.acuerdosAlumno:'', 8, q)}</div>
       <p class="titm">Firmas</p>
       <div class="firmas2">
         <div><span class="ln2"></span><p>Docente</p><p class="nom">${r?q(r.docente):''}</p></div>
         <div><span class="ln2"></span><p>Tutor</p></div>
-        <div class="sello"></div>
       </div>
     </div>
   </div></div>`;
 }
 function reporteCV(r, aj, q){
-  const ptD = ptTexto(r?r.descripcion:'', 11.5), ptA = ptTexto(r?r.acuerdosAlumno:'', 11.5);
   return `
-  <div class="pagina"><div class="hoja">
+  <div class="pagina"><div class="hoja hojafull">
     ${cabReporte(r, aj, q, 'CV')}
     <div class="marco">
       <p class="titm">Comunicación verbal — no constituye una falta disciplinaria</p>
       <p class="dato"><b>Fecha:</b> <span class="lin">${r?q(r.fecha||''):''}</span> &nbsp;&nbsp; <b>Lugar:</b> <span class="lin">${r?q(r.lugar||''):''}</span></p>
       <div class="cajaredonda"><p class="titm">¿Qué se conversó con el estudiante?</p>
-        <div style="font-size:${ptD}pt;">${lineasRep(r?r.descripcion:'', 6, q)}</div></div>
+        ${lineasRep(r?r.descripcion:'', 9, q)}</div>
       <div class="cajaredonda"><p class="titm">Compromiso del estudiante</p>
-        <div style="font-size:${ptA}pt;">${lineasRep(r?r.acuerdosAlumno:'', 5, q)}</div></div>
+        ${lineasRep(r?r.acuerdosAlumno:'', 7, q)}</div>
       <p class="titm">Firmas</p>
       <div class="firmas2">
         <div><span class="ln2"></span><p>Docente</p><p class="nom">${r?q(r.docente):''}</p></div>
@@ -9934,18 +9929,24 @@ function estilosReporteCSS(){
   '.lineas{ margin-bottom:4px; }' +
   '.lineas .txt{ margin-bottom:2px; white-space:pre-wrap; line-height:1.35; }' +
   '.lineas .ln{ border-bottom:1px solid #000; height:14px; }' +
-  '.rayado{ line-height:15px; padding-top:1px; overflow:hidden; word-wrap:break-word;' +
-  '  background-image: linear-gradient(to bottom, transparent 14px, #000 14px, #000 15px);' +
-  '  background-size: 100% 15px; background-repeat: repeat-y; }' +
+  '.rayado{ font-family:Arial,Helvetica,sans-serif; font-size:11pt; line-height:22px; padding-top:0; overflow:hidden; word-wrap:break-word; flex:1 0 auto;' +
+  '  background-image: linear-gradient(to bottom, transparent 21px, #000 21px, #000 22px);' +
+  '  background-size: 100% 22px; background-repeat: repeat-y; }' +
+  '.hojafull{ height:249mm; display:flex; flex-direction:column; overflow:hidden; }' +
+  '.hojafull .cabbox{ flex:0 0 auto; }' +
+  '.hojafull .marco{ flex:1 1 auto; display:flex; flex-direction:column; min-height:0; }' +
+  '.hojafull .cajaredonda{ flex:1 1 auto; display:flex; flex-direction:column; margin-bottom:10px; }' +
+  '.hojafull .acu{ flex:1 1 auto; align-items:stretch; }' +
+  '.hojafull .acu .etiq{ align-self:flex-start; }' +
+  '.hojafull .firmas2{ margin-top:auto; padding-top:70px; flex:0 0 auto; }' +
   '.acu{ display:flex; align-items:flex-start; gap:8px; margin-bottom:4px; }' +
   '.acu .etiq{ border:1px solid #2E5C9A; padding:3px 8px; font-size:8.5pt; white-space:nowrap; }' +
   '.acu .lineas{ flex:1; }' +
-  '.firmas2{ display:flex; gap:26px; justify-content:center; align-items:flex-end; margin-top:10px; }' +
-  '.firmas2 > div{ text-align:center; min-width:120px; }' +
+  '.firmas2{ display:flex; gap:40px; justify-content:center; align-items:flex-start; margin-top:10px; }' +
+  '.firmas2 > div{ text-align:center; min-width:190px; }' +
   '.ln2{ display:block; border-top:1px solid #000; margin-bottom:3px; }' +
   '.firmas2 p{ margin:0; font-size:10pt; }' +
   '.firmas2 .nom{ font-size:7.5pt; }' +
-  '.sello{ width:60px; height:26px; border-radius:50%; background:#4A7FC1; }' +
   '.cajaredonda{ border:1px solid #000; border-radius:18px; padding:8px 14px; margin-bottom:10px; }';
 }
 function imprimirReportes(lista, titulo, soloVer){
@@ -16958,15 +16959,15 @@ function descargarBoletasPdf(grado, soloEstId){
   '.firmas p{ margin:0; font-size:10px; }' +
   '.firmas .fn{ font-weight:bold; }' +
   '*{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }' +
-  '.cab{ border-bottom:3px solid #2F5FB3; } .colegio{ color:#1e3a6e; }' +
-  '.ident-fila{ background:#EEF4FF; border-bottom:none; border-radius:5px; padding:6px 10px; }' +
-  '.hoja th, .hoja td{ border-color:#9fb4d8; }' +
-  '.tbl th{ background:#2F5FB3; color:#fff; border-color:#2F5FB3; }' +
-  '.tbl tr:nth-child(odd) td{ background:#F3F7FE; }' +
-  '.tbl tr.tot td{ background:#DCE8FB; color:#000; } .tbl td.verde{ color:#000; }' +
-  '.der th{ background:#5B9BD5; color:#fff; border-color:#5B9BD5; } .der td{ background:#F4F9FE; }' +
-  '.der .bloque:nth-child(2) th{ background:#4A86C5; } .der .bloque:nth-child(3) th{ background:#3F7BBD; } .der .bloque:nth-child(4) th{ background:#3A72B0; }' +
-  '.obs{ background:#FFFBEA; border:1px solid #F0DC8C; padding:6px 8px; border-radius:4px; }' +
+  '.cab{ border-bottom:3px solid #14284B; position:relative; margin-bottom:9px; } .cab::after{ content:""; position:absolute; left:0; right:0; bottom:-6px; height:1.5px; background:#B3262E; } .colegio{ color:#14284B; }' +
+  '.ident-fila{ background:#F3F4F7; border-bottom:none; border-left:4px solid #B3262E; border-radius:0; padding:6px 10px; }' +
+  '.hoja th, .hoja td{ border-color:#B8BFCC; }' +
+  '.tbl th{ background:#14284B; color:#fff; border-color:#14284B; }' +
+  '.tbl tr:nth-child(odd) td{ background:#fff; } .tbl tr:nth-child(even) td{ background:#F6F7FA; }' +
+  '.tbl tr.tot td{ background:#E4E8F0; color:#000; } .tbl td.verde{ color:#000; }' +
+  '.der th, .der .bloque:nth-child(n) th{ background:#14284B; color:#fff; border-color:#14284B; } .der td{ background:#fff; }' +
+  '.tbl td.rojo, .tbl td.verde.rojo{ background:#FDE8E8 !important; } .tbl td.alto, .tbl td.verde.alto{ background:#E3F3EA !important; }' +
+  '.obs{ background:#FAFAFB; border:1px solid #D5D9E2; border-left:4px solid #B3262E; padding:6px 8px; border-radius:0; }' +
   '</style></head><body>' + estudiantes.map(hoja).join('') +
   '<script>window.onload=function(){setTimeout(function(){window.print();},350);};' + cierre +
   '</body></html>';
