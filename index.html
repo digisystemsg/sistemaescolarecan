@@ -1216,7 +1216,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-07-2300';
+const APP_VERSION = '2026-12-08-0800';
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
@@ -1293,7 +1293,7 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
-  {v:'2026-12-07-2300', items:[
+  {v:'2026-12-08-0800', items:[
     {t:'Panel principal más ordenado', x:'Ahora tiene pestañas. En Resumen ves primero lo de uso diario: Mi seguimiento, Descargar período y Horarios (por grado o por docente). Las cifras pasaron a Estudiantes y tu contraseña está en Mi cuenta.', panel:'panel', para:'todos'},
     {t:'Mensaje instantáneo', x:'Desde el Resumen puedes mandar un mensaje instantáneo a las personas que están conectadas en ese momento. Les sale en una ventana donde pueden responder.', panel:'panel', para:'todos'},
     {t:'Mensajes nuevos', x:'Si hay un comentario en un reporte que levantaste o un reporte nuevo en tu grado de orientación, te aparece en el Resumen. Toca Enterada/Enterado o Ver reporte y el mensaje desaparece.', panel:'panel', para:'todos'},
@@ -1332,7 +1332,7 @@ const NOVEDADES = [
     {t:'Aviso de versión nueva', x:'Cuando haya una versión nueva te saldrá un aviso pequeño abajo a la derecha. Toca "Actualizar" para verla. Este recorrido lo abres otra vez con el botón "✨ Novedades" del menú.', panel:null, target:'#btn_novedades', abrirMenu:true, para:'todos'}
   ]}
 ];
-function novOk(i,u){ return i.para==='todos' || (i.para==='parv' && parvPuede(u)) || (i.para==='admin' && isAdmin(u)) || (i.para==='mantenimiento' && puedeCambiarVista(u) && !propEnVistaDocente(u)) || (i.para==='orientador' && gradosBoleta(u).length>0) || (i.para==='gestion' && puedeGestionarEstudiantes(u)) || (i.para==='vista' && puedeCambiarVista(u)); }
+function novOk(i,u){ return i.para==='todos' || (i.para==='parv' && parvEsDoc(u)) || (i.para==='admin' && isAdmin(u)) || (i.para==='mantenimiento' && puedeCambiarVista(u) && !propEnVistaDocente(u)) || (i.para==='orientador' && gradosBoleta(u).length>0) || (i.para==='gestion' && puedeGestionarEstudiantes(u)) || (i.para==='vista' && puedeCambiarVista(u)); }
 let _novedadesRevisadas = false, _novUsuario = null, NOV = null;
 /* Solo cuenta la actualización más reciente: lo de versiones anteriores ya no se muestra */
 function novUltima(){
@@ -11174,12 +11174,7 @@ function parvGuardarDocente(id){
 }
 function parvTabAjustes(S){
   const docs = (DB.docentes||[]).filter(d=>d.tipo==='docente');
-  const txt = parvIndATexto(S.g);
-  return `<div class="card" style="margin-bottom:12px"><h3 style="margin:0 0 6px;font-size:16px">Indicadores de ${esc(S.g)}</h3>
-    <p class="nota-chica" style="margin:0 0 8px">Una línea que empieza con # es el nombre del área. Cada línea con - es un indicador. Para dejar una palabra en negrita, ponla entre **dobles asteriscos**. El área OTRAS MATERIAS lleva una materia por línea.</p>
-    <textarea id="pv_ind_txt" style="width:100%;min-height:260px;font-family:monospace;font-size:12.5px">${esc(txt)}</textarea>
-    <div class="btn-row" style="margin-top:8px"><button class="btn btn-primary" onclick="parvGuardarInd('${esc(S.g)}')">Guardar indicadores</button>${S.g==='Preparatoria'?`<button class="btn" onclick="parvRestaurarInd('Preparatoria')">Volver a los originales</button>`:''}</div></div>
-    <div class="card"><h3 style="margin:0 0 6px;font-size:16px">Docentes de Parvularia</h3>
+  return `<div class="card"><h3 style="margin:0 0 6px;font-size:16px">Docentes de Parvularia</h3>
     <p class="nota-chica" style="margin:0 0 8px">Marca los grupos que ve cada docente. Si da solo una materia (por ejemplo Inglés), escríbela en "Solo estas materias". Si la deja vacía, ve todas las áreas del grupo. Estas docentes solo ven Panel principal, Parvularia, Conducta (reportes) y lo demás que usted habilite.</p>
     ${docs.length===0?'<p class="empty">No hay docentes.</p>':docs.map(d=>{
       const p = d.parv || {grupos:[],materias:[]};
@@ -11420,11 +11415,12 @@ function renderMensajesNuevos(){
     <button class="btn btn-sm" onclick="mensajeEnterado('${esc(m.key)}')">✓ ${textoEnterado(currentUser)}</button><button class="btn btn-sm btn-primary" onclick="mensajeVer('${esc(m.key)}','${esc(m.rid)}')">Ver reporte</button></div>`).join('')}`;
 }
 /* ---- Horarios: elegir grado o docente ---- */
+function horEsDocente(t){ const c = String((t&&t.cargo)||'').trim().toLowerCase(); return !!t && t.tipo==='docente' && !t.regAcademico && (c===''||c==='docente'); }
 function renderHorariosCard(){
   const gs = (DB.config&&DB.config.grados)||[];
   const adm = isAdmin(currentUser);
   const defG = orientacionesDe(currentUser)[0] || misGrados(currentUser)[0] || gs[0] || '';
-  const docs = adm ? (DB.docentes||[]).filter(d=>d.tipo==='docente') : [currentUser];
+  const docs = adm ? (DB.docentes||[]).filter(d=>horEsDocente(d)) : [currentUser];
   return `<div class="card" style="margin-bottom:12px"><h3 style="margin:0 0 10px;font-size:16px">🗓 Horarios</h3>
   <div class="pn-two">
     <div class="pn-box"><div class="field"><label>Por grado</label><select id="hv_g" style="width:100%">${gs.map(x=>`<option ${x===defG?'selected':''}>${esc(x)}</option>`).join('')}</select></div><button class="btn btn-primary btn-sm" style="margin-top:8px" onclick="horVerGrado()">Ver horario del grado</button></div>
@@ -11485,7 +11481,7 @@ function renderHorarioVer(){
     if(!filas.length) vacio = 'No se encontraron clases en los horarios para este nombre.';
   }
   const chip = (id,t)=>`<button class="btn ${modo===id?'btn-primary':''}" onclick="viewState.hvModo='${id}'; render();">${t}</button>`;
-  const selG = modo==='grado' ? `<div class="field"><label>Grado</label><select onchange="viewState.hvGrado=this.value; render();">${gs.map(x=>`<option ${x===(viewState.hvGrado||gs[0])?'selected':''}>${esc(x)}</option>`).join('')}</select></div>` : (adm ? `<div class="field"><label>Docente</label><select onchange="viewState.hvDoc=this.value; render();">${(DB.docentes||[]).filter(d=>d.tipo==='docente').map(d=>`<option value="${esc(d.id)}" ${d.id===(viewState.hvDoc||currentUser.id)?'selected':''}>${esc(d.nombre)}</option>`).join('')}</select></div>` : '');
+  const selG = modo==='grado' ? `<div class="field"><label>Grado</label><select onchange="viewState.hvGrado=this.value; render();">${gs.map(x=>`<option ${x===(viewState.hvGrado||gs[0])?'selected':''}>${esc(x)}</option>`).join('')}</select></div>` : (adm ? `<div class="field"><label>Docente</label><select onchange="viewState.hvDoc=this.value; render();">${(DB.docentes||[]).filter(horEsDocente).map(d=>`<option value="${esc(d.id)}" ${d.id===(viewState.hvDoc||currentUser.id)?'selected':''}>${esc(d.nombre)}</option>`).join('')}</select></div>` : '');
   const tabla = vacio ? `<div class="card"><p class="empty">${esc(vacio)}</p></div>` : `<div class="card"><div class="table-wrap"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:#0B2A5B;color:#fff"><th style="padding:8px">HORA</th>${dias.map(d=>`<th>${d}</th>`).join('')}</tr></thead><tbody>${filas.map(r=>`<tr><td style="border:1px solid #D7DFEE;padding:6px;font-weight:700;white-space:nowrap">${esc(asisRangoTxt(r))}</td>${r.c.map(x=>`<td style="border:1px solid #D7DFEE;padding:6px;text-align:center;${/^(RECESO|ALMUERZO)/i.test(String(x).replace(/<[^>]*>/g,''))?'background:#EFE9DC;color:#8A8372;font-style:italic':''}">${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
   return `<style>.hv-m{font-size:11px;color:#667;font-weight:400}</style><div class="page-head"><p class="page-eyebrow">Horarios</p><h1 class="page-title">${esc(titulo)}</h1><p class="page-desc">Horario vigente. Solo lectura.</p></div>
   ${adm?`<div class="btn-row" style="margin-bottom:10px">${chip('grado','Por grado')}${chip('docente','Por docente')}</div>`:''}
