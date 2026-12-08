@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-08-1230">
+<meta name="app-version" content="2026-12-08-1300">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1217,7 +1217,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-08-1230';
+const APP_VERSION = '2026-12-08-1300';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1314,10 +1314,10 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
-  {v:'2026-12-08-1230', items:[
+  {v:'2026-12-08-1300', items:[
     {t:'Descargar período con PDF', x:'Al descargar un período ahora puedes incluir también los PDF de calificaciones, conducta, reportes, asistencia y boletas, todo junto en un solo .zip con el Excel. Si prefieres solo el Excel, desmarca la casilla.', panel:'panel', para:'todos'}
   ]},
-  {v:'2026-12-08-1230', items:[
+  {v:'2026-12-08-1300', items:[
     {t:'Confirmación de asistencia', x:'Los docentes pasan la lista y Registro académico la revisa y la confirma. Una vez confirmada se cierra: solo se pueden editar las observaciones. Para cambiar una marca hay que enviar una solicitud con la justificación y Dirección la aprueba o la rechaza.', panel:'asistencia', para:'asis'}
   ]},
   {v:'2026-12-08-0800', items:[
@@ -5408,7 +5408,7 @@ function renderEnviarAviso(){
   const para = a=> a.para==='todos' ? 'todos' : (Array.isArray(a.para) ? a.para.map(nom).join(', ') : nom(a.para));
   return `<div class="card" id="av_card" style="margin-bottom:18px;">
     <h3 style="margin:0 0 4px;">📣 Mensaje instantáneo</h3>
-    <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">Marca a quién se lo mandas: solo aparecen las personas que están conectadas en este momento. Les sale en una ventana donde pueden responder. Si se lo mandas a varias, todas ven las respuestas como una conversación en grupo. Cuando todas lo leen y cierran la ventana, el mensaje desaparece.</p>
+    <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">Marca a quién se lo mandas: solo aparecen las personas que están conectadas en este momento. Les sale en una ventana donde pueden responder. Si se lo mandas a varias, todas ven las respuestas como una conversación en grupo. La conversación queda en el icono 💬 de la esquina de abajo a la derecha y desaparece cuando alguna de las personas se desconecta.</p>
     <div id="av_lista" style="margin:0 0 12px;">${avListaHTML()}</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start;">
       <textarea id="av_texto" maxlength="300" rows="2" placeholder="Escribe el mensaje (máximo 300 letras)" style="flex:1 1 260px;min-width:0;"></textarea>
@@ -5437,6 +5437,7 @@ function enviarAviso(){
   _avSel = {};
   showToast(para.length===1 ? 'Mensaje enviado.' : 'Mensaje enviado a '+para.length+' personas.');
   render();
+  try{ avisoBotonFlotante(); }catch(e){}
 }
 /* ---- Conversación del aviso: quien lo recibe puede responder y, si se mandó a varias personas, todas ven todo (chat de grupo) ---- */
 function avisoMsgs(a){ return [{id:a.id, deId:a.deId, deNombre:a.deNombre, texto:a.texto, ts:a.ts}].concat(a.respuestas||[]); }
@@ -5527,7 +5528,6 @@ function avisoMarcarLeido(id){
     const x = doc.avisos[i], total = avisoMsgs(x).length;
     x.leidos = x.leidos || {}; x.leidos[yo] = total;
     const parts = [x.deId].concat(Array.isArray(x.para) ? x.para : []);
-    if(Array.isArray(x.para) && parts.every(pid=>(x.leidos[pid]||0) >= total)) doc.avisos.splice(i,1);
   });
 }
 function abrirAvisoPorId(id){
@@ -5535,24 +5535,55 @@ function abrirAvisoPorId(id){
   const live = document.getElementById('aviso_live'); if(live) live.remove();
   mostrarChatAviso(a, false);
 }
+const AV_ICONO = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#14213D" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v9.5a1.5 1.5 0 0 1-1.5 1.5h-8.2L6.5 20.5V17H5A1.5 1.5 0 0 1 3.5 15.5V6A1.5 1.5 0 0 1 5 4.5z"/><circle cx="8.2" cy="10.8" r=".9" fill="#14213D" stroke="none"/><circle cx="12" cy="10.8" r=".9" fill="#14213D" stroke="none"/><circle cx="15.8" cy="10.8" r=".9" fill="#14213D" stroke="none"/></svg>';
+/* Una conversación termina cuando alguna de las otras personas ya no está conectada */
+function avisoDesconectado(x){
+  if(!x || !Array.isArray(x.para)) return false;
+  const now = Date.now(), lim = (ahorroActivo() ? 12 : 8)*60*1000, p = DB.presencia || {};
+  return [x.deId].concat(x.para).some(id=> id!==currentUser.id && !(p[id] && now - p[id] < lim));
+}
+function avisosConversaciones(){
+  if(!currentUser || sesionEstudiante || !Array.isArray(DB.avisos)) return [];
+  const ahora = Date.now();
+  return DB.avisos.filter(x=>x && avisoEsParticipante(x, currentUser) && ahora - avisoUlt(x) < 3600*1000 && !avisoDesconectado(x)).sort((p,q)=>avisoUlt(q)-avisoUlt(p));
+}
+function avisoSinLeer(x){ return avisoMsgs(x).slice(avisoNVistos()[x.id]||0).filter(m=>m.deId!==currentUser.id).length; }
+function avisoPopoverCerrar(){ const o = document.getElementById('av_pop'); if(o) o.remove(); }
 function avisoBotonFlotante(){
   let b = document.getElementById('av_fab');
-  const ahora = Date.now();
-  const lista = (currentUser && !sesionEstudiante && Array.isArray(DB.avisos)) ? DB.avisos.filter(x=>x && avisoEsParticipante(x, currentUser) && ahora - avisoUlt(x) < 3600*1000 && avisoMsgs(x).slice(avisoNVistos()[x.id]||0).some(m=>m.deId!==currentUser.id)) : [];
-  if(!lista.length || document.getElementById('aviso_live')){ if(b) b.remove(); return; }
-  lista.sort((p,q)=>avisoUlt(q)-avisoUlt(p));
+  const lista = avisosConversaciones();
+  if(!lista.length || document.getElementById('aviso_live')){ if(b) b.remove(); avisoPopoverCerrar(); return; }
   if(!b){
-    b = document.createElement('button'); b.id = 'av_fab'; b.className = 'btn btn-primary';
-    b.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:9000;border-radius:24px;padding:10px 16px;box-shadow:0 6px 20px rgba(0,0,0,.25);';
+    b = document.createElement('button'); b.id = 'av_fab'; b.type = 'button'; b.title = 'Conversación';
+    b.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:9000;width:54px;height:54px;border-radius:50%;border:1px solid #C9D3E8;background:#fff;box-shadow:0 6px 20px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;';
     document.body.appendChild(b);
   }
-  b.dataset.id = lista[0].id;
-  b.textContent = '💬 Aviso nuevo';
-  b.onclick = ()=>abrirAvisoPorId(b.dataset.id);
+  const sin = lista.reduce((n,x)=>n+avisoSinLeer(x),0);
+  b.innerHTML = AV_ICONO + (sin ? '<span style="position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:#D0393E;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px;">'+sin+'</span>' : '');
+  b.onclick = ()=>{
+    const L = avisosConversaciones();
+    if(L.length===1){ avisoPopoverCerrar(); abrirAvisoPorId(L[0].id); return; }
+    if(document.getElementById('av_pop')){ avisoPopoverCerrar(); return; }
+    const o = document.createElement('div'); o.id = 'av_pop';
+    o.style.cssText = 'position:fixed;right:16px;bottom:80px;z-index:9001;background:#fff;border:1px solid #C9D3E8;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.28);padding:8px;max-width:min(320px,calc(100vw - 32px));';
+    o.innerHTML = '<div style="font-size:12px;font-weight:700;color:#4d5a75;padding:4px 8px;">Conversaciones</div>' + L.map(x=>{
+      const nom = avisoParticipantesNombres(x).filter(n=>n!=='Tú').join(', ') || 'Conversación'; const n = avisoSinLeer(x);
+      return '<button type="button" class="btn" style="display:block;width:100%;text-align:left;margin:4px 0;" onclick="avisoPopoverCerrar(); abrirAvisoPorId(\''+esc(x.id)+'\')">💬 '+esc(nom)+(n?' <b style="color:#D0393E">('+n+')</b>':'')+'</button>';
+    }).join('');
+    document.body.appendChild(o);
+  };
+}
+function avisosLimpiarDesconectados(){
+  const caidos = DB.avisos.filter(x=>x && avisoEsParticipante(x, currentUser) && avisoDesconectado(x)).map(x=>x.id);
+  if(!caidos.length) return;
+  commit(doc=>{ const L = doc.avisos || []; for(let i=L.length-1;i>=0;i--){ if(L[i] && caidos.indexOf(L[i].id)>=0) L.splice(i,1); } });
+  const live = document.getElementById('aviso_live'); if(live && caidos.indexOf(live._avId)>=0){ live.remove(); showToast('La conversación terminó: alguien se desconectó.'); }
+  avisoPopoverCerrar();
 }
 function revisarAvisos(){
   if(document.getElementById('terminos_live')) return;
   if(!currentUser || sesionEstudiante || !Array.isArray(DB.avisos)) return;
+  try{ avisosLimpiarDesconectados(); }catch(e){}
   const live = document.getElementById('aviso_live');
   if(live){ if(live._avPintar && !live._avPrevia) live._avPintar(); return; }
   const vistosN = avisoNVistos(), ahora = Date.now();
@@ -6211,6 +6242,17 @@ async function entrarComo(u){
   await pullCambios(true);
 }
 function doLogout(){
+  const u = currentUser;
+  if(u && !sesionEstudiante && Array.isArray(DB.avisos) && DB.avisos.some(x=>x && avisoEsParticipante(x, u)) && !doLogout._espera){
+    // al salir, se terminan sus conversaciones y deja de aparecer como conectada
+    try{ commit(d=>{ const L = d.avisos || []; for(let i=L.length-1;i>=0;i--){ if(L[i] && avisoEsParticipante(L[i], u)) L.splice(i,1); } d.presencia = d.presencia || {}; d.presencia[u.id] = 0; }); }catch(e){}
+    doLogout._espera = true;
+    esperarGuardado(4000).then(()=>{ doLogout._espera = false; doLogoutYa(); });
+    return;
+  }
+  doLogoutYa();
+}
+function doLogoutYa(){
   currentUser = null; sesionEstudiante = false; sesionEstudianteCred = null; _credencialEstudianteUrl = null;
   if(servidorSeguro){
     // Se suelta la llave y la copia local de los datos, para que el siguiente usuario no vea los de este.
