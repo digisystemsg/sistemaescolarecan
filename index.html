@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
+<meta name="app-version" content="2026-12-08-1230">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1216,19 +1217,39 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-08-1130';
+const APP_VERSION = '2026-12-08-1230';
+/* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
+   'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
+function ahorroActivo(){
+  let m = 'auto'; try{ m = (typeof PREFS!=='undefined' && PREFS.ahorro) || 'auto'; }catch(e){}
+  if(m==='si') return true; if(m==='no') return false;
+  const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  if(!c) return false;
+  return !!(c.saveData || c.type==='cellular' || /^(slow-2g|2g|3g)$/.test(c.effectiveType||''));
+}
+const MED = {leerMs:0, leerKB:0, escMs:0, escKB:0};
 let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
-  if(Date.now() - _ultimaRevisionVersion < 60000) return;
+  if(Date.now() - _ultimaRevisionVersion < (ahorroActivo() ? 1800000 : 60000)) return;
   _ultimaRevisionVersion = Date.now();
   if(location.protocol !== 'https:' && location.protocol !== 'http:') return;
   try{
     const url = location.origin + location.pathname + '?rv=' + Date.now();
-    const r = await fetch(url, {cache:'no-store'});
+    const ctl = new AbortController();
+    const r = await fetch(url, {cache:'no-store', signal:ctl.signal});
     if(!r.ok) return;
-    const txt = await r.text();
-    const m = txt.match(/const APP_VERSION = '([^']+)'/);
+    // Solo se lee el principio de la página (ahí está el número de versión); no se baja todo el archivo
+    let txt = '';
+    if(r.body && r.body.getReader){
+      const rd = r.body.getReader(), dec = new TextDecoder();
+      while(txt.length < 400000 && !/name="app-version" content="[^"]+"/.test(txt)){
+        const x = await rd.read(); if(x.done) break;
+        txt += dec.decode(x.value, {stream:true});
+      }
+      try{ ctl.abort(); }catch(e){}
+    }else{ txt = await r.text(); }
+    const m = txt.match(/name="app-version" content="([^"]+)"/) || txt.match(/const APP_VERSION = '([^']+)'/);
     if(!m || m[1] === APP_VERSION) return;           // no se pudo leer o es la misma: no hace nada
     _versionNueva = m[1];
     autoActualizar();
@@ -1293,7 +1314,10 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
-  {v:'2026-12-08-1130', items:[
+  {v:'2026-12-08-1230', items:[
+    {t:'Descargar período con PDF', x:'Al descargar un período ahora puedes incluir también los PDF de calificaciones, conducta, reportes, asistencia y boletas, todo junto en un solo .zip con el Excel. Si prefieres solo el Excel, desmarca la casilla.', panel:'panel', para:'todos'}
+  ]},
+  {v:'2026-12-08-1230', items:[
     {t:'Confirmación de asistencia', x:'Los docentes pasan la lista y Registro académico la revisa y la confirma. Una vez confirmada se cierra: solo se pueden editar las observaciones. Para cambiar una marca hay que enviar una solicitud con la justificación y Dirección la aprueba o la rechaza.', panel:'asistencia', para:'asis'}
   ]},
   {v:'2026-12-08-0800', items:[
@@ -1795,18 +1819,19 @@ async function nubePing(){
   return true;
 }
 async function nubeLeer(){
-  const url = getSyncUrl();
+  const url = getSyncUrl(); const _t0 = Date.now();
   let r;
   if(servidorSeguro){
     if(!TOKEN) throw new Error('sinToken');
     r = await conLimite(fetch(url + '?v=' + VERSION_APP + '&accion=leer&tk=' + encodeURIComponent(TOKEN) + '&t=' + Date.now(),
-      {method:'POST', redirect:'follow', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:'{}'}), 20000);
+      {method:'POST', redirect:'follow', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:'{}'}), 45000);
   }else{
     r = await conLimite(fetch(url + '?v=' + VERSION_APP + '&t=' + Date.now(),
       {method:'GET', redirect:'follow'}), 12000);
   }
   if(!r.ok) throw new Error('HTTP ' + r.status);
   const txt = await r.text();
+  MED.leerMs = Date.now()-_t0; MED.leerKB = Math.round((txt||'').length/1024);
   if(!txt || txt.trim()==='' || txt.trim()==='null') return null;
   const doc = JSON.parse(txt);
   if(doc && doc.pausa === true){ mostrarPausa(doc.mensaje); throw new Error('pausa'); }
@@ -1822,13 +1847,14 @@ async function nubeLeer(){
   return (doc && doc.vacio) ? null : doc;
 }
 async function nubeEscribir(valor){
-  const url = getSyncUrl();
+  const url = getSyncUrl(); const _t0 = Date.now();
   if(servidorSeguro && !TOKEN) throw new Error('sinToken');
   // text/plain evita la petición previa de CORS, que Apps Script no responde
   const r = await conLimite(fetch(url + '?v=' + VERSION_APP + (servidorSeguro ? '&accion=guardar&tk=' + encodeURIComponent(TOKEN) : ''), {method:'POST', redirect:'follow',
-    headers:{'Content-Type':'text/plain;charset=utf-8'}, body: valor}), 15000);
+    headers:{'Content-Type':'text/plain;charset=utf-8'}, body: valor}), 45000);
   if(!r.ok) throw new Error('HTTP ' + r.status);
   const resp = await r.text();
+  MED.escMs = Date.now()-_t0; MED.escKB = Math.round((valor||'').length/1024);
   if(resp && resp.indexOf('"pausa":true') >= 0){ let m = ''; try{ m = JSON.parse(resp).mensaje; }catch(e){} mostrarPausa(m); throw new Error('pausa'); }
   if(resp && resp.indexOf('sinAutorizacion') >= 0){
     if(servidorSeguro){ sesionVencida(); throw new Error('sinToken'); }
@@ -2889,6 +2915,7 @@ function abrirDescargaPeriodo(){
     '<label style="font-size:13px; font-weight:600;">Materia</label>' +
     '<select id="dl_per_mat" style="width:100%; margin:4px 0 12px; padding:9px; border-radius:10px; border:1px solid #C9D3E8; font-size:14px;"><option value="">Todas las materias (con conducta, reportes y asistencia)</option>' +
     mats.map(m=>'<option value="'+esc(m[0])+'">'+esc(m[1])+'</option>').join('') + '</select>' +
+    '<label style="display:flex; gap:8px; align-items:flex-start; font-size:13.5px; margin:0 0 12px;"><input type="checkbox" id="dl_per_pdf" checked style="margin-top:3px"><span><b>Incluir también los PDF</b> (calificaciones, conducta, reportes, asistencia y boletas) en un solo .zip. Necesita internet y tarda más; sin marcar, baja solo el Excel.</span></label>' +
     '<div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">' +
     [1,2,3,4].map(n=>'<button class="btn btn-primary" onclick="descargarPeriodo('+n+')">Período '+n+'</button>').join('') +
     '</div>' +
@@ -2902,6 +2929,7 @@ function abrirDescargaPeriodo(){
 function descargarPeriodo(p){
   try{
     p = Number(p);
+    const conPdf = !!(document.getElementById('dl_per_pdf') || {}).checked;
     const selMat = document.getElementById('dl_per_mat');
     const matId = selMat ? selMat.value : '';
     const matNombre = matId && selMat ? selMat.options[selMat.selectedIndex].textContent : '';
@@ -3016,10 +3044,202 @@ function descargarPeriodo(p){
     hojas.push(['Restaurar', ['Tipo','Clave','Valor','Fecha original','Período','Año','Referencia (solo para leer)'], rest]);
     const quien = isAdmin(currentUser) ? 'Todos' : String(currentUser.nombre||'').split(' ').slice(0,2).join(' ');
     const nombreArch = 'Período '+p+' '+anio+' - '+(matNombre ? matNombre+' - ' : '')+quien;
+    if(conPdf){ descargarPeriodoZip(p, matId, nombreArch, hojas); if(typeof sinFechas!=='undefined' && sinFechas) setTimeout(()=>showToast('Las fechas del período no están configuradas: la asistencia y los reportes incluyen todo el año.'), 3000); return hojas; }
     if(descargarXlsx(nombreArch, hojas.map(h=>({nombre:h[0], encabezados:h[1], filas:h[2]}))) && typeof sinFechas!=='undefined' && sinFechas)
       setTimeout(()=>showToast('Las fechas del período no están configuradas: la asistencia y los reportes incluyen todo el año.'), 1800);
     return hojas;
   }catch(e){ console.error(e); showToast('No se pudo generar el archivo de Excel.'); }
+}
+
+/* ===================== DESCARGAR PERÍODO: Excel + PDF en un .zip =====================
+   Reutiliza los mismos documentos que ya salen en cada panel (Calificaciones, Conducta, Reportes, Boletas) capturando lo que
+   mandarían a imprimir, y los convierte a PDF real. Asistencia usa un resumen propio con el mismo estilo. */
+function pdfCapturarImpresion(fn){
+  const wo = window.open, st = window.showToast; let html = '';
+  window.open = ()=>({document:{write:s=>{ html += s; }, close:()=>{}, open:()=>{}}, focus(){}, print(){}, close(){}});
+  window.showToast = ()=>{};
+  try{ fn(); }finally{ window.open = wo; window.showToast = st; }
+  return html;
+}
+/* Copia las reglas de estilo del documento capturado, limitadas a un contenedor para no tocar el resto de la plataforma */
+function pdfCssAlcance(doc, pref){
+  let out = '';
+  const pre = sel => sel.split(',').map(s=>{
+    s = s.trim();
+    if(/^(html|body)$/i.test(s)) return pref;
+    s = s.replace(/^(html|body)\s+/i,'');
+    const m = s.match(/^([^\s>+~]+)(.*)$/);
+    return pref+' '+s + (m ? ', '+m[1]+pref+m[2] : '');
+  }).join(',');
+  const walk = rules => { for(const r of rules){
+    if(r.type===1) out += pre(r.selectorText)+'{'+r.style.cssText+'}';
+    else if(r.type===4){ const m = (r.media && r.media.mediaText) || ''; if(/print/.test(m) && !/screen/.test(m)) continue; walk(r.cssRules); }
+  } };
+  Array.from(doc.styleSheets).forEach(ss=>{ try{ walk(ss.cssRules); }catch(e){} });
+  return out;
+}
+/* html (documento completo) -> bytes de un PDF; cada elemento "sel" es una página */
+async function pdfDesdeHtml(html, sel, orient, post){
+  const land = orient==='landscape', W = land ? 1056 : 816;
+  const ifr = document.createElement('iframe');
+  ifr.style.cssText = 'position:fixed;left:-99999px;top:0;width:'+W+'px;height:600px;border:0;';
+  document.body.appendChild(ifr);
+  await new Promise(res=>{ ifr.onload = ()=>res(); ifr.srcdoc = html.replace(/<script[\s\S]*?<\/script>/gi,''); });
+  const idoc = ifr.contentDocument;
+  const css = pdfCssAlcance(idoc, '.pdfx');
+  const estilo = document.createElement('style');
+  estilo.textContent = css + '.pdfx{height:auto!important;background:#fff!important;padding:0!important;margin:0!important;} .pdfx .pagina,.pagina.pdfx,.pdfx .hoja{box-shadow:none!important;} .pdfx .pagina,.pagina.pdfx{margin:0!important;}';
+  document.head.appendChild(estilo);
+  const fuente = document.createElement('div');
+  fuente.innerHTML = idoc.body.innerHTML;
+  ifr.remove();
+  const paginas = Array.prototype.slice.call(fuente.querySelectorAll(sel));
+  if(!paginas.length) paginas.push(fuente);
+  const pw = land ? 279.4 : 215.9, ph = land ? 215.9 : 279.4;
+  const opt = {margin:0, html2canvas:{scale:1.5, useCORS:true, backgroundColor:'#ffffff', scrollX:0, scrollY:0}, jsPDF:{unit:'mm', format:'letter', orientation:orient}, pagebreak:{mode:['css','legacy']}};
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:fixed;left:-99999px;top:0;width:'+W+'px;';
+  document.body.appendChild(holder);
+  let pdf = null;
+  try{
+    for(let i=0; i<paginas.length; i++){
+      const wrap = document.createElement('div');
+      wrap.className = 'pdfx';
+      wrap.style.cssText = 'width:'+W+'px;background:#fff;';
+      wrap.appendChild(paginas[i]);
+      holder.appendChild(wrap);
+      if(post) await post(wrap);
+      await Promise.all(Array.prototype.map.call(wrap.querySelectorAll('img'), im=>im.decode ? im.decode().catch(()=>{}) : 0));
+      if(!pdf){
+        pdf = await html2pdf().set(opt).from(wrap).toPdf().get('pdf');
+      }else{
+        const canvas = await html2pdf().set(opt).from(wrap).toCanvas().get('canvas');
+        const alto = canvas.height * pw / canvas.width;
+        const nPag = Math.max(1, Math.ceil(alto / ph - 0.04));
+        const img = canvas.toDataURL('image/jpeg', 0.9);
+        for(let k=0; k<nPag; k++){ pdf.addPage('letter', orient); pdf.addImage(img, 'JPEG', 0, -k*ph, pw, alto); }
+      }
+      holder.removeChild(wrap);
+    }
+  }finally{ estilo.remove(); holder.remove(); }
+  return new Uint8Array(pdf.output('arraybuffer'));
+}
+/* Asistencia del período, por grado: resumen por estudiante y detalle de ausencias y tardías */
+function pdfAsistenciaHtml(grado, p){
+  const aj = DB.ajustes || {};
+  const q = t => String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const A = asisDatos();
+  const cfgP = ((carDatos().config||{}).periodos||{})[p] || {};
+  const enRango = f=>(!cfgP.ini || f>=cfgP.ini) && (!cfgP.fin || f<=cfgP.fin);
+  const ests = ordenarEstudiantes(estudiantesDelGrado(grado, p), getPref('ordenEst','apellidos'));
+  const cont = {}, det = [];
+  Object.keys(A.reg||{}).forEach(k=>{
+    const [g, f] = k.split('|'); if(g!==grado || !enRango(f)) return;
+    Object.keys(A.reg[k]||{}).forEach(estId=>{
+      const cod = A.reg[k][estId], e = ests.find(x=>x.id===estId); if(!e) return;
+      (cont[estId] = cont[estId] || {P:0,T:0,A:0,J:0})[cod] = (cont[estId][cod]||0) + 1;
+      if(cod!=='P') det.push({f, n:apellidosDe(e)+', '+nombresDe(e), est:ASIS_COD[cod]||cod, mot:(A.mot||{})[g+'|'+f+'|'+estId]||'', obs:(A.obs||{})[g+'|'+f+'|'+estId]||''});
+    });
+  });
+  if(!Object.keys(cont).length) return null;
+  det.sort((a,b)=>a.f.localeCompare(b.f) || a.n.localeCompare(b.n));
+  const cab = tit => '<div class="cab">'+(aj.logo?'<img src="'+aj.logo+'" class="logo">':'<span style="width:56px"></span>')+'<div style="flex:1;text-align:center"><p class="colegio">'+q((aj.nombreColegio||'Centro Escolar').toUpperCase())+'</p><p class="sub">AÑO ESCOLAR '+q(aj.anio||'')+'</p><p class="mat">'+q(tit)+'</p></div><span style="width:56px"></span></div>';
+  const pagina = (tit, tabla, pie)=>'<div class="pagina">'+cab(tit)+tabla+'<p class="pie">'+q(pie)+'</p></div>';
+  const filasPor = 28, detPor = 30, pags = [];
+  const tit = 'Asistencia · '+grado+' · Período '+p;
+  for(let i=0; i<ests.length; i+=filasPor){
+    const grupo = ests.slice(i, i+filasPor);
+    pags.push(pagina(tit,
+      '<table><tr><th style="width:6%">N°</th><th>Estudiante</th><th style="width:13%">Presente</th><th style="width:13%">Tardía</th><th style="width:15%">Ausente sin justificación</th><th style="width:15%">Ausente justificado</th></tr>'+
+      grupo.map((e,k)=>{ const c = cont[e.id] || {P:0,T:0,A:0,J:0}; return '<tr><td>'+(i+k+1)+'</td><td class="nom">'+q(apellidosDe(e)+', '+nombresDe(e))+'</td><td>'+(c.P||0)+'</td><td>'+(c.T||0)+'</td><td>'+(c.A||0)+'</td><td>'+(c.J||0)+'</td></tr>'; }).join('')+'</table>',
+      'Resumen del período · hoja '+(Math.floor(i/filasPor)+1)));
+  }
+  for(let i=0; i<det.length; i+=detPor){
+    pags.push(pagina('Detalle de ausencias y tardías · '+grado+' · Período '+p,
+      '<table><tr><th style="width:14%">Fecha</th><th>Estudiante</th><th style="width:20%">Estado</th><th style="width:30%">Motivo y observaciones</th></tr>'+
+      det.slice(i,i+detPor).map(d=>'<tr><td>'+q(d.f)+'</td><td class="nom">'+q(d.n)+'</td><td>'+q(d.est)+'</td><td class="nom">'+q([d.mot,d.obs].filter(Boolean).join(' — '))+'</td></tr>').join('')+'</table>',
+      'Detalle · hoja '+(Math.floor(i/detPor)+1)));
+  }
+  return '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>'+
+    '*{box-sizing:border-box} body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0}'+
+    '.pagina{width:816px;height:1056px;padding:48px 44px;background:#fff;overflow:hidden}'+
+    '.cab{display:flex;align-items:center;gap:12px;border-bottom:3px solid #2F5FB3;padding-bottom:8px;margin-bottom:12px}'+
+    '.logo{width:56px;height:56px;object-fit:contain}.colegio{font-size:17px;font-weight:bold;margin:0;color:#1e3a6e}.sub{font-size:11px;margin:2px 0 0}.mat{font-size:14px;font-weight:bold;margin:4px 0 0}'+
+    'table{width:100%;border-collapse:collapse}th,td{border:1px solid #9fb4d8;padding:5px 6px;text-align:center;font-size:12px}th{background:#2F5FB3;color:#fff;font-size:11px}td.nom{text-align:left}'+
+    'tr:nth-child(even) td{background:#F3F7FE}.pie{font-size:10px;color:#555;margin:10px 0 0}'+
+    '</style></head><body>'+pags.join('')+'</body></html>';
+}
+/* Arma la lista de documentos que se van a generar */
+function pdfTrabajosPeriodo(p, matId){
+  const grados = misGrados(currentUser), tr = [];
+  const limpia = s=>String(s).replace(/[\\\/:\*\?"<>\|]/g,' ').replace(/\s+/g,' ').trim();
+  grados.forEach(g=>{
+    asignaturasVisibles(g).filter(a=>!matId || a.id===matId).forEach(a=>{
+      if(!estudiantesDelGrado(g, p).length) return;
+      tr.push({carpeta:'Calificaciones', nombre:limpia(g+' '+a.nombre+' P'+p).toUpperCase()+'.pdf', orient:'landscape', sel:'.pagina',
+        html:()=>pdfCapturarImpresion(()=>descargarCalificaciones(g, a.id, p))});
+    });
+  });
+  if(matId) return tr;
+  grados.forEach(g=>{
+    if(!estudiantesDelGrado(g, p).length) return;
+    tr.push({carpeta:'Conducta', nombre:limpia(g+' NOTAS DE CONDUCTA P'+p).toUpperCase()+'.pdf', orient:'landscape', sel:'.pdf_cond_pag',
+      html:()=>{ const r = notasConductaPaginasHTML(g, p); return r ? '<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>'+r.html.replace(/page-break-after:always;/g,'')+'</body></html>' : null; },
+      post:(w)=>{ const aj = DB.ajustes||{}; return ponerLogosNotasConducta(w, aj.logo||''); }});
+    const verRep = new Set(reportesVisibles(currentUser).map(r=>r.id));
+    const reps = (DB.reportes||[]).filter(r=>verRep.has(r.id) && r.grado===g && carEnPeriodo(r.fecha, p)).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
+    if(reps.length) tr.push({carpeta:'Reportes', nombre:limpia('REPORTES DISCIPLINARIOS '+g+' P'+p).toUpperCase()+'.pdf', orient:'portrait', sel:'.pagina',
+      html:()=>pdfCapturarImpresion(()=>imprimirReportes(reps, 'REPORTES DISCIPLINARIOS '+g.toUpperCase()))});
+    tr.push({carpeta:'Asistencia', nombre:limpia(g+' ASISTENCIA P'+p).toUpperCase()+'.pdf', orient:'portrait', sel:'.pagina', html:()=>pdfAsistenciaHtml(g, p)});
+    tr.push({carpeta:'Boletas', nombre:limpia(g+' BOLETAS').toUpperCase()+'.pdf', orient:'landscape', sel:'.pagina',
+      html:()=>pdfCapturarImpresion(()=>descargarBoletasPdf(g))});
+  });
+  return tr;
+}
+async function descargarPeriodoZip(p, matId, nombreArch, hojas){
+  if(descargarPeriodoZip._enCurso) return;
+  const trabajos = pdfTrabajosPeriodo(p, matId);
+  const zipNombre = nombreArch.replace(/[\\\/:\*\?"<>\|]/g,' ').trim() + '.zip';
+  let bytesXlsx = null;
+  try{ bytesXlsx = construirXlsx(hojas.map(h=>({nombre:h[0], encabezados:h[1], filas:h[2]}))); }catch(e){ console.error(e); }
+  if(!trabajos.length){ descargarXlsx(nombreArch, hojas.map(h=>({nombre:h[0], encabezados:h[1], filas:h[2]}))); showToast('No había documentos para convertir a PDF; se descargó solo el Excel.'); return; }
+  descargarPeriodoZip._enCurso = true;
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;z-index:12000;background:rgba(8,20,50,.7);display:flex;align-items:center;justify-content:center;padding:16px;';
+  ov.innerHTML = '<div style="background:#fff;color:#14213D;border-radius:18px;padding:22px;width:min(420px,100%);box-shadow:0 20px 60px rgba(0,0,0,.35);text-align:center"><h3 style="margin:0 0 8px;font-size:18px">Preparando los PDF…</h3><p id="pdfp_txt" style="margin:0 0 12px;font-size:14px;color:#4A5878">Cargando…</p><div style="height:10px;background:#E3E8F3;border-radius:6px;overflow:hidden"><div id="pdfp_bar" style="height:100%;width:0;background:#2F5FB3;transition:width .2s"></div></div><p style="margin:12px 0 0;font-size:12.5px;color:#4A5878">No cierres la página. Puede tardar unos minutos.</p><button class="btn" id="pdfp_cancel" style="margin-top:12px">Parar y descargar lo que ya está</button></div>';
+  document.body.appendChild(ov);
+  let parar = false; ov.querySelector('#pdfp_cancel').onclick = ()=>{ parar = true; };
+  const txt = ov.querySelector('#pdfp_txt'), bar = ov.querySelector('#pdfp_bar');
+  const archivos = [], usados = {};
+  if(bytesXlsx) archivos.push({nombre: nombreArch.replace(/[\\\/:\*\?"<>\|]/g,' ').trim()+'.xlsx', contenido: bytesXlsx});
+  let fallos = 0;
+  try{
+    await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js');
+    for(let i=0; i<trabajos.length && !parar; i++){
+      const t = trabajos[i];
+      txt.textContent = (i+1)+' de '+trabajos.length+' · '+t.carpeta+': '+t.nombre.replace(/\.pdf$/,'');
+      bar.style.width = Math.round(i*100/trabajos.length)+'%';
+      await new Promise(r=>setTimeout(r,30));
+      try{
+        const html = t.html(); if(!html) continue;
+        const bytes = await pdfDesdeHtml(html, t.sel, t.orient, t.post);
+        let ruta = t.carpeta+'/'+t.nombre, n = 2;
+        while(usados[ruta]){ ruta = t.carpeta+'/'+t.nombre.replace(/\.pdf$/,'')+' ('+n+').pdf'; n++; }
+        usados[ruta] = true;
+        archivos.push({nombre:ruta, contenido:bytes});
+      }catch(err){ console.error('PDF del período', t.nombre, err); fallos++; }
+    }
+  }catch(e){
+    console.error(e);
+    showToast('No se pudo cargar el generador de PDF (necesita internet). Se descarga solo el Excel.');
+  }
+  ov.remove();
+  descargarPeriodoZip._enCurso = false;
+  const blob = new Blob([crearZip(archivos)], {type:'application/zip'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = zipNombre; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+  const nPdf = archivos.filter(x=>/\.pdf$/.test(x.nombre)).length;
+  showToast('Descargado: '+zipNombre+' ('+(bytesXlsx?'Excel + ':'')+nPdf+' PDF'+(fallos?', '+fallos+' no se pudieron generar':'')+').');
 }
 
 /* ---------- Leer un .xlsx (ZIP + XML), sin librerías ---------- */
@@ -3412,8 +3632,10 @@ function iniciarSync(){
   if(syncTimer) clearInterval(syncTimer);
   if(motor !== 'compartido' && motor !== 'nube') return;
   const refrescar = ()=>{ if(sesionEstudiante) actualizarDatosEstudiante(); else pullCambios(true); };
-  syncTimer = setInterval(()=>{ if(currentUser && !document.hidden) refrescar(); }, 15000);
-  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && currentUser) refrescar(); });
+  let _ultRefresco = 0;
+  const refrescarSiToca = ()=>{ const gap = ahorroActivo() ? 120000 : 15000; if(Date.now()-_ultRefresco < gap-1000) return; _ultRefresco = Date.now(); refrescar(); };
+  syncTimer = setInterval(()=>{ if(currentUser && !document.hidden) refrescarSiToca(); }, 15000);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && currentUser && Date.now()-_ultRefresco > 45000) { _ultRefresco = Date.now(); refrescar(); } });
 }
 /* El indicador de sincronización se mantiene oculto (solo un puntito) para
    no llenar la barra lateral de texto todo el tiempo. Se muestra completo
@@ -3455,6 +3677,17 @@ function renderSyncIndicator(){
     <div class="user-avatar" style="width:30px;height:30px;font-size:11px;background:${avatarColor};flex-shrink:0;">${esc(iniciales)}</div>
     <span style="font-size:13.5px; font-weight:600; line-height:1.3; color:#FFD76A;">${esc(texto)} ${(necesitaAtencion||sinSincronizar||pendientes.length>0)?'<b style="color:#FF8A94; font-size:15px;" title="Hay cambios sin sincronizar">✖</b>':'<b style="color:#7DE3A0; font-size:15px;" title="Todo guardado y sincronizado">✔</b>'}</span>
   </div>`;
+}
+function renderAhorroDatos(){
+  const m = (PREFS && PREFS.ahorro) || 'auto';
+  let kb = 0, partes = [];
+  try{ const d = docActual(); const txt = JSON.stringify(d); kb = Math.round(txt.length/1024);
+    partes = Object.keys(d).map(k=>[k, (JSON.stringify(d[k])||'').length]).sort((a,b)=>b[1]-a[1]).slice(0,3).filter(x=>x[1]>20000).map(x=>x[0]+' '+(x[1]/1048576).toFixed(1)+' MB'); }catch(e){}
+  const opt = (v,t)=>`<option value="${v}" ${m===v?'selected':''}>${t}</option>`;
+  return `<div class="card"><p class="card-title">📶 Ahorrar datos ${ahorroActivo()?'<span class="pill pill-primary">Activo ahora</span>':'<span class="pill pill-muted">No activo</span>'}</p>
+    <p style="font-size:13.5px;color:var(--muted);margin:0 0 8px">Con datos móviles o señal débil, la plataforma revisa los cambios de las demás personas con menos frecuencia y gasta menos internet. Lo que usted marca se sigue guardando igual.</p>
+    <div class="field" style="max-width:320px"><label>Modo</label><select onchange="setPref('ahorro',this.value)">${opt('auto','Automático (según su conexión)')}${opt('si','Siempre ahorrar')}${opt('no','Nunca (más rápido, gasta más)')}</select></div>
+    <p class="nota-chica" style="margin:8px 0 0">Tamaño de los datos: <b>${kb>=1024?(kb/1024).toFixed(1)+' MB':kb+' KB'}</b>${partes.length?' · lo más pesado: '+esc(partes.join(', ')):''}.${MED.leerKB?' Última lectura: '+(MED.leerMs/1000).toFixed(1)+' s.':''}${MED.escKB?' Último guardado: '+(MED.escMs/1000).toFixed(1)+' s.':''}</p></div>`;
 }
 function renderSincronizacion(enPanel){
   const url = getSyncUrl();
@@ -3659,6 +3892,7 @@ function responder(texto) {
     ${motor!=='nube' && motor!=='compartido' ? `<p style="font-size:12.5px; color:var(--muted); margin:8px 0 0;">Esto intenta conectar solo cada rato, pero si acabas de resolver algo (internet, el enlace, etc.) puedes pulsar "Reintentar conexión" para no esperar.</p>` : ''}
   </div>
 
+  ${renderAhorroDatos()}
   ${!admin ? `<div class="card">
     <p class="card-title">¿No tienes el enlace?</p>
     <p style="font-size:13.5px; color:var(--muted); margin:0;">Pídeselo a Dirección: es el mismo para todo el centro escolar y termina en <b>/exec</b>. Mientras no lo conectes, puedes trabajar normal, pero tus datos se guardan solo en este equipo.</p>
@@ -5138,7 +5372,7 @@ function avisoMarcarVisto(id){
 }
 function puedeEnviarAviso(){ return !!currentUser && !sesionEstudiante; }
 let _avSel = {};
-const PRESENCIA_VIVA_MS = 150*1000;
+const PRESENCIA_VIVA_MS = 330*1000;
 function conectadosAhora(){
   const now = Date.now(), p = DB.presencia || {};
   return (DB.docentes||[]).filter(d=>d.id!==currentUser.id && (!esPropietario(d) || !isAdmin(currentUser)) && p[d.id] && Math.abs(now - p[d.id]) < PRESENCIA_VIVA_MS)
@@ -5156,9 +5390,12 @@ function avMarcar(id,v){ if(v) _avSel[id]=true; else delete _avSel[id]; const l=
 function avTodos(v){ conectadosAhora().forEach(d=>{ if(v) _avSel[d.id]=true; else delete _avSel[d.id]; }); const l=document.getElementById('av_lista'); if(l) l.innerHTML = avListaHTML(); }
 setInterval(()=>{ const l=document.getElementById('av_lista'); if(l && !document.hidden) l.innerHTML = avListaHTML(); }, 8000);
 /* Presencia: cada minuto cada persona conectada se anota (el servidor pone la hora) para saber quién está conectado ahora */
+let _ultLatido = 0;
 function latirPresencia(){
+  if(Date.now() - _ultLatido < (ahorroActivo() ? 300000 : 180000) - 5000) return;   // cada latido sube toda la base: se hace poco
   if(!currentUser || sesionEstudiante || vistaEstudiantePreview || document.hidden || (motor!=='compartido' && motor!=='nube')) return;
   const id = currentUser.id;
+  _ultLatido = Date.now();
   try{ commit(d=>{ d.presencia = d.presencia || {}; d.presencia[id] = Date.now(); }); }catch(e){}
 }
 setInterval(latirPresencia, 60*1000);
@@ -6306,7 +6543,7 @@ async function asisGuardar(){
   const b = document.getElementById('as_btn_guardar'), m = document.getElementById('as_msg_guardar');
   if(b){ b.disabled = true; b.textContent = 'Guardando…'; }
   let ok = false;
-  try{ ok = await esperarGuardado(15000); }catch(e){}
+  try{ ok = await esperarGuardado(40000); }catch(e){}
   _asisGuardando = false;
   const b2 = document.getElementById('as_btn_guardar'), m2 = document.getElementById('as_msg_guardar');
   if(b2){ b2.disabled = false; b2.textContent = ok ? '✓ Asistencia guardada' : '💾 Guardar asistencia'; }
@@ -11476,7 +11713,7 @@ async function parvGuardar(){
   _parvGuardando = true;
   const b = document.getElementById('pv_btn_guardar'); if(b){ b.disabled = true; b.textContent = 'Guardando…'; }
   let ok = false;
-  try{ ok = await esperarGuardado(15000); }catch(e){}
+  try{ ok = await esperarGuardado(40000); }catch(e){}
   _parvGuardando = false;
   const b2 = document.getElementById('pv_btn_guardar'), m2 = document.getElementById('pv_msg_guardar');
   if(b2){ b2.disabled = false; b2.textContent = ok ? '✓ Evaluación guardada' : '💾 Guardar evaluación'; }
