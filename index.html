@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-09-1030">
+<meta name="app-version" content="2026-12-09-1100">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1215,7 +1215,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-09-1030';
+const APP_VERSION = '2026-12-09-1100';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1312,7 +1312,7 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
-  {v:'2026-12-09-1030', items:[
+  {v:'2026-12-09-1100', items:[
     {t:'Descargar período con PDF', x:'Al descargar un período ahora puedes incluir también los PDF de calificaciones, conducta, reportes, asistencia y boletas, todo junto en un solo .zip con el Excel. Si prefieres solo el Excel, desmarca la casilla.', panel:'panel', para:'todos'}
   ]},
   {v:'2026-12-08-0800', items:[
@@ -8460,33 +8460,41 @@ function condPeriodoActual(){
   }
   return ult || 1;
 }
-/* Cuadro para disciplina y acceso total: quién todavía no ha puesto notas de conducta en el período en curso */
+/* Cuadro para disciplina y acceso total: quién todavía no ha puesto notas de conducta en el período en curso.
+   Cerrado muestra solo el nombre del docente; al tocarlo se ve qué aulas y qué estudiantes le faltan. */
+let _condFaltanAbiertos = {};
 function condCuadroFaltan(){
   const p = condPeriodoActual();
-  const filas = [];
-  let docsTot = 0;
+  const por = {};   // docenteId -> {d, aulas:[{g, faltan, total, nombres[]}]}
   (DB.config.grados||[]).forEach(g=>{
     const ests = estudiantesDelGrado(g, p);
     if(!ests.length) return;
     docentesDeGradoConducta(g, p).filter(d=>!d._baja).forEach(d=>{
-      docsTot++;
-      const faltan = ests.filter(e=>condNota(e.id, p, d.id)===null).length;
-      if(faltan>0) filas.push({g, d, faltan, total:ests.length});
+      const sin = ests.filter(e=>condNota(e.id, p, d.id)===null);
+      if(!sin.length) return;
+      if(!por[d.id]) por[d.id] = {d, aulas:[]};
+      por[d.id].aulas.push({g, faltan:sin.length, total:ests.length, nombres:sin.map(e=>apellidosDe(e)+', '+nombresDe(e))});
     });
   });
-  const lista = filas.length===0
+  const lista = Object.values(por).sort((a,b)=>String(nombreDocenteVista(a.d)).localeCompare(String(nombreDocenteVista(b.d)),'es'));
+  const cuerpo = lista.length===0
     ? `<p style="margin:6px 0 0;color:#1f6b3a;font-weight:600;">✓ Todos los docentes ya pusieron las notas de conducta del Período ${p}.</p>`
-    : `<div class="table-wrap"><table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;">
-        <thead><tr style="background:#2E5C9A;color:#fff;"><th style="padding:6px 8px;text-align:left;">Docente</th><th style="padding:6px 8px;text-align:left;">Aula</th><th style="padding:6px 8px;">Faltan</th><th></th></tr></thead>
-        <tbody>${filas.sort((a,b)=>String(a.d.nombre).localeCompare(String(b.d.nombre),'es') || String(a.g).localeCompare(String(b.g),'es')).map(x=>`<tr>
-          <td style="padding:5px 8px;border-bottom:1px solid var(--line);">${esc(nombreDocenteVista(x.d))}</td>
-          <td style="padding:5px 8px;border-bottom:1px solid var(--line);">${esc(x.g)}</td>
-          <td style="padding:5px 8px;border-bottom:1px solid var(--line);text-align:center;color:${x.faltan===x.total?'#c00':'#8a5a00'};font-weight:700;">${x.faltan} de ${x.total}</td>
-          <td style="padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;"><button class="btn btn-sm" onclick="condIrA('${esc(x.g)}',${p})">Ver</button></td></tr>`).join('')}</tbody></table></div>`;
+    : `<p class="nota-chica" style="margin:0 0 8px;">Toque un nombre para ver qué le falta.</p>` + lista.map(x=>{
+        const tot = x.aulas.reduce((s2,a)=>s2+a.faltan,0);
+        const id = x.d.id+'|'+p;
+        return `<details ${_condFaltanAbiertos[id]?'open':''} ontoggle="_condFaltanAbiertos['${esc(id)}']=this.open" style="border-top:1px solid var(--line);padding:8px 2px;">
+          <summary style="cursor:pointer;font-weight:600;font-size:15px;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <span>${esc(nombreDocenteVista(x.d))}</span><span style="font-weight:500;font-size:13px;color:#8a5a00;white-space:nowrap;">faltan ${tot} nota${tot===1?'':'s'} ▾</span></summary>
+          <div style="margin:8px 0 2px 6px;">${x.aulas.sort((a,b)=>String(a.g).localeCompare(String(b.g),'es')).map(a=>`
+            <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px dashed var(--line);">
+              <div><b style="font-size:14px;">${esc(a.g)}</b> <span style="color:${a.faltan===a.total?'#c00':'#8a5a00'};font-weight:700;font-size:13px;">· faltan ${a.faltan} de ${a.total}</span>
+                <div style="font-size:12.5px;color:var(--muted);margin-top:2px;">${a.faltan===a.total?'Todos los estudiantes':esc(a.nombres.slice(0,4).join(' · '))+(a.nombres.length>4?' · + '+(a.nombres.length-4)+' más':'')}</div></div>
+              <button class="btn btn-sm" onclick="condIrA('${esc(a.g)}',${p})">Ver aula</button></div>`).join('')}</div>
+        </details>`;
+      }).join('');
   return `<div class="card" id="cond_faltan" style="margin-bottom:12px;">
-    <p class="card-title" style="margin:0;">Falta poner notas de conducta · Período ${p} <span class="pill ${filas.length?'pill-muted':'pill-primary'}">${filas.length?filas.length+' pendiente(s)':'al día'}</span></p>
-    ${lista}
-    <p class="nota-chica" style="margin:8px 0 0;">Se cuenta solo el período en curso. Un docente aparece mientras le falte la nota de algún estudiante del aula.</p>
+    <p class="card-title" style="margin:0 0 4px;">Falta poner notas de conducta · Período ${p} <span class="pill ${lista.length?'pill-muted':'pill-primary'}">${lista.length?lista.length+' docente'+(lista.length===1?'':'s'):'al día'}</span></p>
+    ${cuerpo}
   </div>`;
 }
 function condIrA(grado, p){ PREFS.condGrado = grado; PREFS.condPer = p; setPref('condPer', p); }
