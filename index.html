@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-08-1500">
+<meta name="app-version" content="2026-12-09-1030">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1215,7 +1215,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-08-1500';
+const APP_VERSION = '2026-12-09-1030';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1312,11 +1312,8 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
-  {v:'2026-12-08-1500', items:[
+  {v:'2026-12-09-1030', items:[
     {t:'Descargar período con PDF', x:'Al descargar un período ahora puedes incluir también los PDF de calificaciones, conducta, reportes, asistencia y boletas, todo junto en un solo .zip con el Excel. Si prefieres solo el Excel, desmarca la casilla.', panel:'panel', para:'todos'}
-  ]},
-  {v:'2026-12-08-1500', items:[
-    {t:'Confirmación de asistencia', x:'Los docentes pasan la lista y Registro académico la revisa y la confirma. Una vez confirmada se cierra: solo se pueden editar las observaciones. Para cambiar una marca hay que enviar una solicitud con la justificación y Dirección la aprueba o la rechaza.', panel:'asistencia', para:'asis'}
   ]},
   {v:'2026-12-08-0800', items:[
     {t:'Panel principal más ordenado', x:'Ahora tiene pestañas. En Resumen ves primero lo de uso diario: Mi seguimiento, Descargar período y Horarios (por grado o por docente). Las cifras pasaron a Estudiantes y tu contraseña está en Mi cuenta.', panel:'panel', para:'todos'},
@@ -4439,6 +4436,30 @@ function mutarHoja(grado, asigId, periodo, fn){
     if(!doc.hojas[k]) doc.hojas[k] = base;
     fn(doc.hojas[k]);
   });
+  try{ bitHojaDiff(grado, asigId, periodo, base, getHoja(grado, asigId, periodo)); }catch(e){}
+}
+/* Bitácora de la hoja de tareas: dice qué fila y qué campo cambió (fecha, contenido, tarea…) */
+function bitHojaDiff(grado, asigId, periodo, antes, des){
+  if(!antes || !des) return;
+  const asig = (DB.asignaturas.find(a=>a.id===asigId)||{}).nombre || '';
+  const enc = 'Hoja de tareas de ' + asig + ' · ' + grado + ' (P' + periodo + ')';
+  const clave = grado+'|'+asigId+'|'+periodo;
+  const it = (k, t)=> bitDet('Hoja de tareas', clave, enc, k, t);
+  const fa = antes.filas||[], fd = des.filas||[];
+  const lab = (arr,i)=>{ const f = arr[i]; if(f.tipo==='integradora') return (f.etiqueta||'Integradora'); let n=0; for(let j=0;j<=i;j++) if(arr[j].tipo==='tarea') n++; return 'Tarea '+n; };
+  const val = v => (v===''||v==null) ? 'vacío' : '"'+bitCorto(v,50)+'"';
+  if(fa.length===0 && fd.length>0){ it('carga', 'Subió la hoja con ' + fd.length + ' fila' + (fd.length===1?'':'s')); return; }
+  if(fd.length > fa.length){ it('filas', 'Agregó ' + (fd.length-fa.length) + ' fila' + (fd.length-fa.length===1?'':'s') + ' (ahora ' + fd.length + ')'); return; }
+  if(fd.length < fa.length){ it('filas', 'Quitó ' + (fa.length-fd.length) + ' fila' + (fa.length-fd.length===1?'':'s') + ' (ahora ' + fd.length + ')'); return; }
+  const campos = [['fecha','fecha'],['contenido','contenido'],['tarea','tarea'],['etiqueta','nombre'],['obs','observación'],['nota','nota'],['tipo','tipo']];
+  fd.forEach((g,i)=>{
+    const f = fa[i] || {};
+    campos.forEach(([c,n])=>{ if((f[c]||'') !== (g[c]||'')) it('f'+i+'|'+c, lab(fd,i) + ': ' + n + ' → ' + val(g[c])); });
+    if(JSON.stringify(f.rubrica||[]) !== JSON.stringify(g.rubrica||[])) it('f'+i+'|rub', lab(fd,i) + ': criterios modificados');
+  });
+  const ex1 = antes.examen||{}, ex2 = des.examen||{};
+  Object.keys(Object.assign({}, ex1, ex2)).forEach(c=>{ if((ex1[c]||'') !== (ex2[c]||'')) it('ex|'+c, 'Semana de exámenes: ' + c + ' → ' + val(ex2[c])); });
+  Object.keys(Object.assign({}, antes, des)).forEach(c=>{ if(c==='filas'||c==='examen') return; if(JSON.stringify(antes[c]) !== JSON.stringify(des[c])) it('top|'+c, 'Encabezado (' + c + ') → ' + val(typeof des[c]==='object' ? JSON.stringify(des[c]) : des[c])); });
 }
 /* Filas de tarea y de integradora, en el orden en que aparecen en la hoja */
 function filasTarea(grado, asigId, periodo){
@@ -4570,6 +4591,10 @@ function getFechaTarea(grado, asigId, actId, periodo){
   return t ? t.fecha : '';
 }
 function setFechaTarea(grado, asigId, actId, periodo, fecha){
+  try{
+    const asigN = (DB.asignaturas.find(a=>a.id===asigId)||{}).nombre || '';
+    bitDet('Hoja de tareas', grado+'|'+asigId+'|'+periodo+'|fechas', 'Fechas de entrega de ' + asigN + ' · ' + grado + ' (P' + periodo + ')', 'f|'+actId, bitNombreComp(actId, grado, asigId, periodo) + ' → ' + (fecha || 'sin fecha'));
+  }catch(e){}
   const k = claveTarea(grado, asigId, actId, periodo);
   commit(doc=>{
     if(!doc.tareas) doc.tareas = {};
@@ -4580,6 +4605,11 @@ function getEstado(estId, asigId, periodo, actId){
   return DB.estados[estId+'|'+asigId+'|'+periodo+'|'+actId] || '';
 }
 function setEstado(estId, asigId, periodo, actId, valor){
+  try{
+    const e = (DB.estudiantes||[]).find(x=>x.id===estId) || {};
+    const asigN = (DB.asignaturas.find(a=>a.id===asigId)||{}).nombre || '';
+    bitDet('Calificaciones', estId+'|'+asigId+'|'+periodo, (e.nombre||'Estudiante') + ' · ' + asigN + ' · ' + (e.grado||'') + ' (P' + periodo + ')', 'e|'+actId, 'Estado de ' + bitNombreComp(actId, e.grado, asigId, periodo) + ' = ' + (valor || 'sin estado'));
+  }catch(x){}
   const k = estId+'|'+asigId+'|'+periodo+'|'+actId;
   commit(doc=>{
     if(!doc.estados) doc.estados = {};
@@ -4617,7 +4647,7 @@ function contarTareasPendientesDocente(){
 }
 function contadorPanelDocente(id){
   if(!notifActiva(id)) return 0;
-  if(esPropietario(currentUser) && (id==='tareas' || id==='reportes')) return 0;   // Mantenimiento: sin numeritos de Registro/Alertas ni de Conducta
+  if(puedeCambiarVista(currentUser) && (id==='tareas' || id==='reportes')) return 0;   // Mantenimiento: sin numeritos de Registro/Alertas ni de Conducta
   if(id==='averias')  return contarAveriasPendientes(currentUser);
   if(id==='mensajes') return contarMensajesNoLeidos(currentUser.id);
   if(id==='soporte')  return contarSoportePendientes(currentUser);
@@ -4652,7 +4682,7 @@ function renderNotificacionesModal(){
       <button class="modal-close" onclick="${cerrar}">×</button>
       <h3 class="modal-title">🔔 Notificaciones</h3>
       <p class="nota-chica" style="margin-top:-6px;">Elegí de cuáles paneles querés ver el numerito de pendientes. Es una preferencia de este dispositivo.</p>
-      ${PANELES_NOTIFICABLES.filter(p=>!(esPropietario(currentUser) && (p.id==='tareas' || p.id==='reportes'))).map(p=>`
+      ${PANELES_NOTIFICABLES.filter(p=>!(puedeCambiarVista(currentUser) && (p.id==='tareas' || p.id==='reportes'))).map(p=>`
         <label class="check-chip" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding:10px 12px;">
           <span>${esc(p.label)}</span>
           <input type="checkbox" ${notifActiva(p.id)?'checked':''} onchange="setPref('notif_${p.id}', this.checked); actualizarBadgeApp();">
@@ -5395,7 +5425,7 @@ function latirPresencia(){
   if(!currentUser || sesionEstudiante || vistaEstudiantePreview || document.hidden || (motor!=='compartido' && motor!=='nube')) return;
   const id = currentUser.id;
   _ultLatido = Date.now();
-  try{ commit(d=>{ d.presencia = d.presencia || {}; d.presencia[id] = Date.now(); }); }catch(e){}
+  try{ const L = bitTomar(); commit(d=>{ d.presencia = d.presencia || {}; d.presencia[id] = Date.now(); bitPoner(d, L); }); }catch(e){}
 }
 setInterval(latirPresencia, 60*1000);
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) setTimeout(latirPresencia, 2000); });
@@ -6242,9 +6272,10 @@ async function entrarComo(u){
 }
 function doLogout(){
   const u = currentUser;
-  if(u && !sesionEstudiante && Array.isArray(DB.avisos) && DB.avisos.some(x=>x && avisoEsParticipante(x, u)) && !doLogout._espera){
+  try{ sesCerrar(); }catch(e){}
+  if(u && !sesionEstudiante && ((Array.isArray(DB.avisos) && DB.avisos.some(x=>x && avisoEsParticipante(x, u))) || _navBuf.length) && !doLogout._espera){
     // al salir, se terminan sus conversaciones y deja de aparecer como conectada
-    try{ commit(d=>{ const L = d.avisos || []; for(let i=L.length-1;i>=0;i--){ if(L[i] && avisoEsParticipante(L[i], u)) L.splice(i,1); } d.presencia = d.presencia || {}; d.presencia[u.id] = 0; }); }catch(e){}
+    try{ const LB = bitTomar(); commit(d=>{ const L = d.avisos || []; for(let i=L.length-1;i>=0;i--){ if(L[i] && avisoEsParticipante(L[i], u)) L.splice(i,1); } d.presencia = d.presencia || {}; d.presencia[u.id] = 0; bitPoner(d, LB); }); }catch(e){}
     doLogout._espera = true;
     esperarGuardado(4000).then(()=>{ doLogout._espera = false; doLogoutYa(); });
     return;
@@ -7506,6 +7537,7 @@ function goTo(id){
   volverDesdeSeguimiento = null;
   if(id==='asistencia'){ try{ asisAbrirHoy(); }catch(e){} }
   currentView = id; viewState = {}; render();
+  bitNavegacion(id);
   guardarSesion();
   pullCambios(true); // al cambiar de sección se traen los cambios de otros docentes
 }
@@ -8231,6 +8263,11 @@ function setCondNota(estId, p, docId, valor){
   let v = String(valor).trim().replace(',', '.');
   { const actual = condNota(estId, p, docId); if((v==='' && actual===null) || (v!=='' && actual!==null && Number(v)===actual)) return; }
   if(v!=='' && (!/^\d{1,3}(\.\d+)?$/.test(v) || Number(v)>100)){ showToast('La nota de conducta va de 0 a 100.'); render(); return; }
+  try{
+    const e = (DB.estudiantes||[]).find(x=>x.id===estId) || {};
+    const dn = (DB.docentes.find(d=>d.id===docId)||{}).nombre || 'docente';
+    bitDet('Conducta', 'n|'+estId+'|'+p, (e.nombre||'Estudiante') + ' · ' + (e.grado||'') + ' (P' + p + ')', 'n|'+docId, 'nota de conducta de ' + dn + (v==='' ? ' borrada' : ' = ' + v));
+  }catch(x){}
   commit(doc=>{
     doc.conducta = doc.conducta || {}; doc.conducta.notas = doc.conducta.notas || {};
     const k = estId+'|'+p+'|'+docId;
@@ -8413,6 +8450,46 @@ function irReportesEstudiante(estId, grado){
   PREFS.repPeriodo = ''; PREFS.repPeriodoValor = ''; PREFS.repTipoFalta = ''; PREFS.repNum = '';
   goTo('reportes');
 }
+/* Período en curso: el que tiene hoy entre su fecha de inicio y fin; si no hay fechas, el último que ya empezó (o el 1) */
+function condPeriodoActual(){
+  const f = (DB.config && DB.config.periodosFechas) || [], hoy = hoyISO(), n = (DB.config && DB.config.periodos) || 4;
+  let ult = 0;
+  for(let p=1;p<=n;p++){
+    const ini = f[p-1] && f[p-1].inicio, fin = periodoFinISO(p);
+    if(ini && ini<=hoy){ ult = p; if(!fin || hoy<=fin) return p; }
+  }
+  return ult || 1;
+}
+/* Cuadro para disciplina y acceso total: quién todavía no ha puesto notas de conducta en el período en curso */
+function condCuadroFaltan(){
+  const p = condPeriodoActual();
+  const filas = [];
+  let docsTot = 0;
+  (DB.config.grados||[]).forEach(g=>{
+    const ests = estudiantesDelGrado(g, p);
+    if(!ests.length) return;
+    docentesDeGradoConducta(g, p).filter(d=>!d._baja).forEach(d=>{
+      docsTot++;
+      const faltan = ests.filter(e=>condNota(e.id, p, d.id)===null).length;
+      if(faltan>0) filas.push({g, d, faltan, total:ests.length});
+    });
+  });
+  const lista = filas.length===0
+    ? `<p style="margin:6px 0 0;color:#1f6b3a;font-weight:600;">✓ Todos los docentes ya pusieron las notas de conducta del Período ${p}.</p>`
+    : `<div class="table-wrap"><table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;">
+        <thead><tr style="background:#2E5C9A;color:#fff;"><th style="padding:6px 8px;text-align:left;">Docente</th><th style="padding:6px 8px;text-align:left;">Aula</th><th style="padding:6px 8px;">Faltan</th><th></th></tr></thead>
+        <tbody>${filas.sort((a,b)=>String(a.d.nombre).localeCompare(String(b.d.nombre),'es') || String(a.g).localeCompare(String(b.g),'es')).map(x=>`<tr>
+          <td style="padding:5px 8px;border-bottom:1px solid var(--line);">${esc(nombreDocenteVista(x.d))}</td>
+          <td style="padding:5px 8px;border-bottom:1px solid var(--line);">${esc(x.g)}</td>
+          <td style="padding:5px 8px;border-bottom:1px solid var(--line);text-align:center;color:${x.faltan===x.total?'#c00':'#8a5a00'};font-weight:700;">${x.faltan} de ${x.total}</td>
+          <td style="padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;"><button class="btn btn-sm" onclick="condIrA('${esc(x.g)}',${p})">Ver</button></td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="card" id="cond_faltan" style="margin-bottom:12px;">
+    <p class="card-title" style="margin:0;">Falta poner notas de conducta · Período ${p} <span class="pill ${filas.length?'pill-muted':'pill-primary'}">${filas.length?filas.length+' pendiente(s)':'al día'}</span></p>
+    ${lista}
+    <p class="nota-chica" style="margin:8px 0 0;">Se cuenta solo el período en curso. Un docente aparece mientras le falte la nota de algún estudiante del aula.</p>
+  </div>`;
+}
+function condIrA(grado, p){ PREFS.condGrado = grado; PREFS.condPer = p; setPref('condPer', p); }
 function renderNotasConducta(){
   const grados = DB.config.grados.slice();   // todos los grados, para que cada docente pueda agregarse donde da clases
   if(grados.length===0) return `<div class="page-head"><p class="page-eyebrow">Conducta</p><h1 class="page-title">Notas de conducta</h1><p class="page-desc">No tienes aulas asignadas todavía.</p></div>`;
@@ -8436,6 +8513,7 @@ function renderNotasConducta(){
     <p class="page-desc">Cada docente que da clases en el grado pone su nota de conducta. El promedio sale solo y pasa a la boleta y a la caracterización.</p>
   </div>
   <div class="note" style="background:#fff3cd; color:#a40000; font-weight:700; border:1px solid #e0c36a;">SI COLOCA NOTAS MENORES A 70, DEBERÁ HABER REPORTE DISCIPLINARIO</div>
+  ${(isAdmin(currentUser) || currentUser.coordinadorDisciplina) ? condCuadroFaltan() : ''}
   ${base ? renderGuardarManualBanner() : ''}
   <div class="filters">
     <div class="field"><label>Aula</label>
@@ -9893,7 +9971,7 @@ function estilosReporteCSS(){
   '  .pagina{ width:215.9mm; height:279.4mm; padding:14mm; margin:0 auto 18px; background:#fff;' +
   '    box-shadow:0 2px 12px rgba(0,0,0,.28); } }' +
   '@media print{ .pagina{ width:auto; height:auto; padding:0; page-break-after:always; }' +
-  '  .pagina:last-child{ page-break-after:auto; } }' +
+  '  .pagina:last-of-type{ page-break-after:auto; } }' +
   '.hoja{ position:relative; height:100%; }' +
   '.cabbox{ border:2px solid #2E5C9A; border-radius:3px; display:flex; align-items:center; gap:10px; padding:6px 10px; margin-bottom:8px; }' +
   '.logo{ width:46px; height:46px; object-fit:contain; }' +
@@ -11244,7 +11322,7 @@ async function responderMensajeEstudiante(){
 /* ============================= BITÁCORA DEL SISTEMA ============================= */
 /* Deja constancia de quién entró y qué hizo. Se conservan los últimos 800
    movimientos para que el archivo no crezca sin control. */
-const BITACORA_MAX = 800;
+const BITACORA_MAX = 1200;
 function registrar(accion, detalle){
   if(!currentUser) return;
   const linea = {
@@ -11257,12 +11335,114 @@ function registrar(accion, detalle){
   // Lo que hace la propietaria de la plataforma no deja rastro visible para
   // el colegio: se guarda aparte y solo ella puede verlo en su propia sesión.
   if(esPropietario(currentUser) && !propEnVistaDocente(currentUser)) linea.propietario = true;
+  if(accion!=='Ingreso' && accion!=='Navegación' && accion!=='Sesión'){ try{ sesAct(); if(_ses) _ses.cambios++; }catch(e){} }
+  const L = bitTomar();
   commit(doc=>{
     doc.bitacora = doc.bitacora || [];
+    bitPoner(doc, L);
     doc.bitacora.push(linea);
-    if(doc.bitacora.length > BITACORA_MAX) doc.bitacora.splice(0, doc.bitacora.length - BITACORA_MAX);
+    bitRecortar(doc);
   });
 }
+/* ===== Bitácora detallada =====
+   Todo lo que se va haciendo (paneles, notas, hojas, sesión) se junta en memoria y se sube junto con el
+   siguiente guardado, el latido de conexión o al salir: no hace guardados extra.
+   Las líneas del mismo estudiante/hoja se van completando mientras no se suban, así no salen mil líneas sueltas. */
+let _navBuf = [], _navUlt = {}, _detBuf = {}, _ses = null;
+try{ _navUlt = JSON.parse(localStorage.getItem('nav_ult')||'{}') || {}; }catch(e){ _navUlt = {}; }
+function bitRecortar(doc){
+  let sobra = doc.bitacora.length - BITACORA_MAX;
+  if(sobra <= 0) return;
+  /* primero se borran los registros de "Navegación" más viejos; después, los más viejos de cualquier tipo */
+  for(let i=0; i<doc.bitacora.length && sobra>0; ){
+    if(doc.bitacora[i].accion==='Navegación'){ doc.bitacora.splice(i,1); sobra--; } else i++;
+  }
+  if(sobra>0) doc.bitacora.splice(0, sobra);
+}
+/* Saca lo pendiente de la memoria (para ponerlo dentro de un guardado). Se pone dentro del cambio con bitPoner, que se puede repetir sin duplicar */
+function bitTomar(){ const L = _navBuf; _navBuf = []; _detBuf = {}; return L; }
+function bitPoner(doc, L){
+  if(!L || !L.length) return;
+  doc.bitacora = doc.bitacora || [];
+  L.forEach(l=>{ if(!doc.bitacora.some(x=>x.ts===l.ts && x.userId===l.userId && x.accion===l.accion)) doc.bitacora.push(l); });
+  bitRecortar(doc);
+}
+function bitVolcarYa(){
+  if(!_navBuf.length) return;
+  try{ const L = bitTomar(); commit(d=>{ bitPoner(d, L); }); }catch(e){}
+}
+function bitCorto(t, n){ t = String(t==null?'':t).replace(/\s+/g,' ').trim(); return t.length>(n||50) ? t.slice(0,(n||50)-1)+'…' : t; }
+/* Una línea de bitácora que se va completando: encabezado + lista de detalles (el mismo detalle se reemplaza por el último valor) */
+function bitDet(accion, clave, encabezado, itemKey, itemTxt){
+  try{
+    if(!currentUser || sesionEstudiante || vistaEstudiantePreview) return;
+    const k = currentUser.id+'|'+accion+'|'+clave;
+    let b = _detBuf[k];
+    if(!b){
+      const linea = { ts:new Date(Date.now() + _navBuf.length).toISOString(), userId:currentUser.id, nombre:currentUser.nombre, accion:accion, detalle:'' };
+      if(esPropietario(currentUser) && !propEnVistaDocente(currentUser)) linea.propietario = true;
+      b = _detBuf[k] = {linea, enc:encabezado, items:new Map()};
+      _navBuf.push(linea);
+    }
+    sesAct();
+    if(!b.items.has(itemKey) && _ses) _ses.cambios++;
+    b.items.delete(itemKey); b.items.set(itemKey, itemTxt);
+    const arr = Array.from(b.items.values());
+    b.linea.detalle = b.enc + ': ' + arr.slice(-40).join('; ') + (arr.length>40 ? ' (y '+(arr.length-40)+' más antes)' : '');
+  }catch(e){}
+}
+/* Qué panel abrió cada persona (la misma persona y el mismo panel no se repite dentro de 20 minutos) */
+function bitNavegacion(id){
+  try{
+    if(!currentUser || sesionEstudiante || vistaEstudiantePreview) return;
+    const n = (typeof NAV_ITEMS!=='undefined' ? NAV_ITEMS : []).find(x=>x.id===id);
+    const nombre = id==='horarios' || id==='horarioVer' ? 'Horarios por grados' : (n ? navLabel(n) : '');
+    if(!nombre) return;
+    sesAct(); if(_ses){ _ses.paneles = _ses.paneles || []; if(_ses.paneles.indexOf(nombre)<0) _ses.paneles.push(nombre); }
+    const k = currentUser.id+'|'+id, ahora = Date.now();
+    if(_navUlt[k] && ahora - _navUlt[k] < 20*60*1000) return;   // el mismo panel dentro de 20 min no se repite
+    _navUlt[k] = ahora;
+    try{ Object.keys(_navUlt).forEach(x=>{ if(ahora-_navUlt[x] > 3600000) delete _navUlt[x]; }); localStorage.setItem('nav_ult', JSON.stringify(_navUlt)); }catch(e){}
+    const linea = { ts:new Date(ahora + _navBuf.length).toISOString(), userId:currentUser.id, nombre:currentUser.nombre, accion:'Navegación', detalle:'Entró a ' + nombre };
+    if(esPropietario(currentUser) && !propEnVistaDocente(currentUser)) linea.propietario = true;   // solo la cuenta propietaria queda oculta
+    _navBuf.push(linea);
+  }catch(e){}
+}
+/* ----- Sesión: cuánto tiempo estuvo en la plataforma y qué hizo. Una sesión termina al salir o tras 30 min sin tocar nada ----- */
+const SES_GAP = 30*60*1000;
+function sesGuardarLocal(){ try{ if(_ses) localStorage.setItem('ses_actual', JSON.stringify(_ses)); else localStorage.removeItem('ses_actual'); }catch(e){} }
+function sesCerrarObj(S){
+  if(!S) return;
+  const dur = Math.max(0, S.ult - S.ini), min = Math.round(dur/60000);
+  const hh = t => new Date(t).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});
+  if(dur < 60000 && !S.cambios) return;
+  const cuando = (min<1 ? 'menos de 1 min' : (min>=60 ? Math.floor(min/60)+' h '+(min%60)+' min' : min+' min'));
+  let det = 'Estuvo ' + cuando + ' en la plataforma (' + hh(S.ini) + ' a ' + hh(S.ult) + '). ';
+  det += S.cambios ? ('Hizo ' + S.cambios + ' cambio' + (S.cambios===1?'':'s') + '.') : 'No hizo cambios, solo consultó.';
+  if(S.paneles && S.paneles.length) det += ' Paneles: ' + S.paneles.join(', ') + '.';
+  const linea = { ts:new Date(S.ult).toISOString(), userId:S.uid, nombre:S.nombre, accion:'Sesión', detalle:det };
+  if(S.prop) linea.propietario = true;
+  _navBuf.push(linea);
+}
+function sesCerrar(){ if(_ses){ const S = _ses; _ses = null; sesCerrarObj(S); sesGuardarLocal(); } }
+let _sesTocado = 0;
+function sesAct(){
+  if(!currentUser || sesionEstudiante || vistaEstudiantePreview) return;
+  const ahora = Date.now();
+  if(_ses && (_ses.uid!==currentUser.id || ahora - _ses.ult > SES_GAP)) sesCerrar();
+  if(!_ses){
+    _ses = { uid:currentUser.id, nombre:currentUser.nombre, ini:ahora, ult:ahora, cambios:0, paneles:[], prop:!!(esPropietario(currentUser) && !propEnVistaDocente(currentUser)) };
+    sesGuardarLocal(); _sesTocado = ahora; return;
+  }
+  _ses.ult = ahora;
+  if(ahora - _sesTocado > 20000){ _sesTocado = ahora; sesGuardarLocal(); }
+}
+try{
+  const g = JSON.parse(localStorage.getItem('ses_actual')||'null');
+  if(g && g.uid){ if(Date.now() - g.ult > SES_GAP){ sesCerrarObj(g); localStorage.removeItem('ses_actual'); } else _ses = g; }
+}catch(e){}
+['click','keydown','touchstart'].forEach(ev=>document.addEventListener(ev, ()=>{ try{ sesAct(); }catch(e){} }, {passive:true, capture:true}));
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden){ sesGuardarLocal(); if(typeof motor!=='undefined' && (motor==='compartido'||motor==='nube')) bitVolcarYa(); } });
 function fechaLegible(iso){
   try{
     const d = new Date(iso);
@@ -11305,7 +11485,7 @@ function renderBitacora(){
   todo.forEach(l=>{
     if(!resumen[l.userId]) resumen[l.userId] = {ingresos:0, acciones:0, ultimo:l.ts};
     if(l.accion === 'Ingreso') resumen[l.userId].ingresos++;
-    else resumen[l.userId].acciones++;
+    else if(l.accion !== 'Navegación' && l.accion !== 'Sesión') resumen[l.userId].acciones++;
     if(l.ts > resumen[l.userId].ultimo) resumen[l.userId].ultimo = l.ts;
   });
   const u = quien ? DB.docentes.find(x=>x.id===quien) : null;
@@ -11375,7 +11555,8 @@ function renderBitacora(){
       <thead><tr><th>Usuario</th><th>Perfil</th><th style="width:110px;">Ingresos</th>
         <th style="width:120px;">Cambios</th><th style="width:170px;">Último movimiento</th><th></th></tr></thead>
       <tbody>
-        ${usuarios.map(x=>{
+        ${usuarios.filter(x=>resumen[x.id]).length===0?`<tr><td colspan="6" class="empty">Todavía nadie tiene actividad.</td></tr>`:''}
+        ${usuarios.filter(x=>resumen[x.id]).map(x=>{
           const r = resumen[x.id];
           return `<tr>
             <td>${esc(x.nombre)}</td>
@@ -11810,7 +11991,7 @@ function parvImprimirBoleta(ids, g, estilo){
   const css = `@page{size:Letter;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0;background:#888;font-family:'Trebuchet MS',Arial,sans-serif;color:#111}
 .barra{position:sticky;top:0;z-index:9;background:#0B2A5B;padding:8px;text-align:center}.barra button{font-size:14px;padding:8px 18px;cursor:pointer}
-.pg{width:816px;height:1056px;background:#fff;margin:0 auto 20px;padding:22px;position:relative;page-break-after:always;overflow:hidden}
+.pg{width:816px;height:1055px;background:#fff;margin:0 auto 20px;padding:22px;position:relative;page-break-after:always;overflow:hidden}.pg:last-of-type{page-break-after:auto}
 .fr{${sin?'':`border:2.5px dashed ${P.acc};border-radius:34px;`}height:100%;padding:18px 40px;position:relative;overflow:hidden}
 .st{position:absolute}
 .hd{text-align:center;position:relative;height:130px}.hd .lg{position:absolute;left:4px;top:14px;max-height:92px;max-width:104px;width:auto;object-fit:contain}
@@ -11945,9 +12126,17 @@ function mensajeEnterado(key, sinRender){
 function mensajeVer(key, rid){
   mensajeEnterado(key, true);
   goTo('reportes');
+  /* Abre el Historial mostrando solo ese reporte, con su detalle y seguimiento ya desplegados */
+  const r = (DB.reportes||[]).find(x=>x.id===rid);
+  const P = (k,v)=>{ PREFS[k] = v; };
+  P('repVista','historial'); P('repGrado',''); P('repEst',''); P('repTipoFalta',''); P('repPeriodo',''); P('repPeriodoValor','');
+  if(r && r.numero) P('repNum', String(r.numero).padStart(3,'0'));
+  else{ P('repNum',''); if(r){ P('repGrado', r.grado||''); P('repEst', r.estId||''); } }
+  try{ window.localStorage.setItem('prefs_ui', JSON.stringify(PREFS)); }catch(e){}
   viewState.repAbierto = rid;
   try{ registrarVista(rid); }catch(e){}
   render();
+  try{ window.scrollTo(0,0); const m = document.querySelector('.main, #main, main'); if(m) m.scrollTop = 0; }catch(e){}
 }
 function renderMensajesNuevos(){
   const ms = mensajesNuevos();
@@ -13233,7 +13422,7 @@ async function descargarRotuladores(){
     '*{ box-sizing:border-box; } body{ margin:0; }' +
     '@media screen{ body{ background:#d8d8d8; padding:18px 0; }' +
     '  .pag{ width:215.9mm; margin:0 auto 18px; box-shadow:0 2px 12px rgba(0,0,0,.28); background:#fff; } }' +
-    '@media print{ .pag{ page-break-after:always; } .pag:last-child{ page-break-after:auto; } }' +
+    '@media print{ .pag{ page-break-after:always; } .pag:last-of-type{ page-break-after:auto; } }' +
     '.pag img{ width:100%; display:block; }' +
     '</style></head><body>' +
     paginas.map(src=>'<div class="pag"><img src="' + src + '"></div>').join('') +
@@ -16281,7 +16470,7 @@ function caractHtml(grado, p, vista){
   'body{ margin:0; font-family:"Times New Roman",serif; font-size:10.5pt; color:#000; background:#d8d8d8; }'+
   '.barra{ position:sticky; top:0; z-index:5; background:#002060; padding:8px; text-align:center; } .barra button{ font-size:14px; padding:8px 18px; cursor:pointer; }'+
   '.pg{ width:259mm; min-height:196mm; margin:0 auto 12px; background:#fff; padding:6mm 8mm; page-break-after:always; }'+
-  '.pg:last-child{ page-break-after:auto; }'+
+  '.pg:last-of-type{ page-break-after:auto; }'+
   '@media print{ body{ background:#fff; } .pg{ margin:0; width:auto; min-height:0; padding:0; } .barra{ display:none; } }'+
   'h3{ font-size:12pt; margin:8px 0 6px; } p{ margin:4px 0; } .ft{ font-size:11pt; }'+
   '.cab{ display:flex; gap:12px; align-items:center; margin-bottom:6px; } .logo{ width:22mm; height:22mm; object-fit:contain; }'+
@@ -16908,7 +17097,7 @@ function descargarBoletasPdf(grado, soloEstId){
   '    background:#fff; box-shadow:0 2px 12px rgba(0,0,0,.28); }' +
   '}' +
   '@media print{ .pagina{ width:auto; height:auto; padding:0; box-shadow:none; }' +
-  '  .pagina{ page-break-after: always; } .pagina:last-child{ page-break-after: auto; } }' +
+  '  .pagina{ page-break-after: always; } .pagina:last-of-type{ page-break-after: auto; } }' +
   '*{ box-sizing:border-box; }' +
   'body{ font-family: Arial, Helvetica, sans-serif; font-size:' + escalaFuente + '; color:#000; margin:0; }' +
   '.hoja{ page-break-inside: avoid; height:' + altoHoja + ';' +
@@ -17272,7 +17461,7 @@ function descargarCartasRecuperacion(soloK, vista){
   'body{ margin:0; font-family:"Berlin Sans FB","Berlin Sans FB Demi","Trebuchet MS",Arial,sans-serif; font-size:14pt; line-height:1.5; color:#111; background:#d8d8d8; }' +
   '.barra{ position:sticky; top:0; z-index:5; background:#002060; padding:8px; text-align:center; } .barra button{ font-size:14px; padding:8px 18px; cursor:pointer; }' +
   '.pagina{ position:relative; width:215.9mm; min-height:277mm; margin:0 auto 14px; background:#fff; display:flex; flex-direction:column; page-break-after:always; }' +
-  '.pagina:last-child{ page-break-after:auto; }' +
+  '.pagina:last-of-type{ page-break-after:auto; }' +
   '@media print{ body{ background:#fff; } .pagina{ margin:0; } .barra{ display:none; } }' +
   '.enc{ position:relative; flex:none; height:30mm; }' +
   '.azul{ position:absolute; inset:0; background:#002060; }' +
@@ -17601,11 +17790,6 @@ let ultimoRegistroHoja = '';
 function editarFilaHoja(i, campo, valor){
   const {grado, asigId, periodo} = hojaActual();
   const marca = grado + '|' + asigId + '|' + periodo;
-  if(ultimoRegistroHoja !== marca){
-    ultimoRegistroHoja = marca;
-    const nom = (DB.asignaturas.find(a=>a.id===asigId)||{}).nombre || '';
-    registrar('Hoja de tareas', 'Editó la hoja de ' + nom + ' — ' + grado + ' (período ' + periodo + ')');
-  }
   mutarHoja(grado, asigId, periodo, h=>{ if(h.filas[i]) h.filas[i][campo] = valor; });
   render();
 }
@@ -17803,7 +17987,7 @@ function imprimirHoja(grado, asigId, periodo, alcance){
   '  .pagina{ width:279.4mm; height:215.9mm; padding:12mm; margin:0 auto 18px; background:#fff;' +
   '    box-shadow:0 2px 12px rgba(0,0,0,.28); } }' +
   '@media print{ .pagina{ width:auto; height:auto; padding:0; page-break-after:always; }' +
-  '  .pagina:last-child{ page-break-after:auto; } }' +
+  '  .pagina:last-of-type{ page-break-after:auto; } }' +
   '.hoja{ position:relative; height:100%; overflow:hidden; }' +
   '.titulo{ font-size:1.45em; }' +
   '.marca{ position:absolute; top:50%; left:50%; width:120mm; transform:translate(-50%,-50%);' +
@@ -18981,14 +19165,25 @@ document.addEventListener('keydown', function(ev){
     if(el.selectionStart===len && el.selectionEnd===len){ ev.preventDefault(); moverFocoNota(el,1,0); }
   }
 });
+/* Nombre legible de lo que se califica: Tarea 1, Integradora 2, Examen, Cuaderno… */
+function bitNombreComp(comp, grado, asigId, periodo){
+  let c = String(comp), rec = '';
+  if(/_rec$/.test(c)){ rec = 'Recuperación de '; c = c.replace(/_rec$/,''); }
+  if(c.indexOf('act:')===0) c = c.slice(4);
+  const m = /^act(\d+)$/.exec(c);
+  if(m) return rec + 'Tarea ' + m[1];
+  const r = (rubrosActivos()||[]).find(x=>x.key===c);
+  if(r) return rec + r.nombre;
+  return rec + c;
+}
+function bitNotaCambio(estId, asigId, periodo, comp, v){
+  const e = (DB.estudiantes||[]).find(x=>x.id===estId) || {};
+  const asig = (DB.asignaturas.find(a=>a.id===asigId)||{}).nombre || '';
+  const nom = bitNombreComp(comp, e.grado, asigId, periodo);
+  bitDet('Calificaciones', estId+'|'+asigId+'|'+periodo, (e.nombre||'Estudiante') + ' · ' + asig + ' · ' + (e.grado||'') + ' (P' + periodo + ')', 'n|'+comp, v===null ? (nom + ' borrada') : (nom + ' = ' + v));
+}
 async function updateComp(estId, asigId, periodo, comp, value){
   if(notaProtegida(currentUser, estId, asigId, periodo, comp)){ showToast('Esa nota la puso el docente anterior: solo Dirección o el orientador pueden cambiarla.'); render(); return; }
-  const asigNom = (DB.asignaturas.find(a=>a.id===asigId)||{}).nombre || '';
-  const marca = asigId + '|' + periodo;
-  if(ultimoRegistroNota !== marca){
-    ultimoRegistroNota = marca;
-    registrar('Calificaciones', 'Cargó notas de ' + asigNom + ' (período ' + periodo + ')');
-  }
   const limpio = String(value).trim().replace(',', '.');
   if(limpio !== '' && !/^\d{1,3}(\.\d+)?$/.test(limpio)){
     showToast('Escribe solo un número entre 0 y 100 (ej.: 85 o 85.5).');
@@ -18997,6 +19192,7 @@ async function updateComp(estId, asigId, periodo, comp, value){
   }
   const v = limpio===''? null : Math.max(0, Math.min(100, Number(limpio)));
   const key = estId+'|'+asigId+'|'+periodo+'|'+comp;
+  bitNotaCambio(estId, asigId, periodo, comp, v);
   setComp(estId, asigId, periodo, comp, v); // se refleja en pantalla de inmediato
   // Si la nota queda arriba de 70 y esa entrega tiene selector de estado
   // (una Actividad, o un rubro marcado "Con fecha") y todavía no se había
