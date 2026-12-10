@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-09-1430">
+<meta name="app-version" content="2026-12-10-1440">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-09-1430';
+const APP_VERSION = '2026-12-10-1440';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -2446,6 +2446,9 @@ function commitPermitido(){
   const st = String((new Error()).stack || '');
   return /\b(asis(?!Hor)\w*|revisarTerminos|revisarCambioClave|avisoMarcarLeido|registrar|registrarVista|cambiarMiClave|quitarMiClave)\b/.test(st);
 }
+/* Cambios que hace la plataforma sola (latido, bitácora): no cuentan como "cambios sin guardar" de la persona */
+function cambioAuto(f){ f._auto = true; return f; }
+function hayCambiosDePersona(){ return pendientes.some(m=>!m._auto); }
 function commit(mutador){
   if(!commitPermitido()){ try{ showToast('Tu perfil es solo de vista: aquí no puedes cambiar ni agregar datos.'); }catch(e){} return; }
   if(commitBloqueadoPorPeriodo()) return;
@@ -2457,7 +2460,8 @@ function commit(mutador){
   // seguidos se mandan juntos en un solo guardado, en vez de uno por
   // campo. En el resto de paneles se sigue guardando solo, como siempre.
   if(esVistaGuardadoManual()){
-    setSyncStatus('manual');
+    if(mutador._auto){ if(!hayCambiosDePersona()) programarGuardado(700); }
+    else setSyncStatus('manual');
   }else{
     setSyncStatus('pendiente');
     // Espera un poco antes de guardar, para agrupar varios campos editados
@@ -2497,6 +2501,14 @@ async function flush(){
     // reporte más reciente de los dos recibe el siguiente número libre —
     // así nunca quedan dos reportes oficiales con el mismo correlativo.
     repararCorrelativosDuplicados(base);
+    /* Si hubo notas/hojas escritas en un panel de "Guardar cambios", este guardado deja constancia en la Bitácora */
+    if(_sgPend && currentUser && !sesionEstudiante){
+      try{
+        const gl = { ts:new Date().toISOString(), userId:currentUser.id, nombre:currentUser.nombre, accion:'Guardado', detalle:'Guardó los cambios (notas y hojas pendientes)' };
+        if(esPropietario(currentUser) && !propEnVistaDocente(currentUser)) gl.propietario = true;
+        base.bitacora = base.bitacora || []; base.bitacora.push(gl); bitRecortar(base);
+      }catch(e){}
+    }
     await escribirDoc(base);
     // Mientras se leía/guardaba (dos idas y vueltas a la nube), el usuario
     // pudo haber hecho más cambios (por ejemplo, borrar otra nota). Esos
@@ -2507,6 +2519,7 @@ async function flush(){
     nuevosDurante.forEach(m=>{ try{ m(base); }catch(e){ console.error('reaplicar', e); } });
     adoptarDoc(base);
     pendientes = nuevosDurante;
+    if(pendientes.length===0){ bitLiberar(); _sgPend = false; }
     intentosFallidos = 0;
     exito = true;
   }catch(e){
@@ -3478,7 +3491,7 @@ function esVistaGuardadoManual(){
 }
 function renderGuardarManualBanner(){
   if(!esVistaGuardadoManual()) return '';
-  const hay = pendientes.length > 0;
+  const hay = hayCambiosDePersona();
   const activo = guardadoManualEnCurso;
   return `<div id="guardar-manual-banner" class="card" style="margin-bottom:14px; border-left:4px solid ${hay?'var(--gold)':'var(--primary)'}; background:${hay?'var(--gold-light)':'var(--primary-light)'};">
     <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
@@ -3534,7 +3547,7 @@ function guardarCambiosManual(){
     /* Conducta: se leen todas las casillas en pantalla para que la última nota escrita no se quede fuera */
     document.querySelectorAll('.cond-input[data-est]').forEach(el=>{ setCondNota(el.dataset.est, Number(el.dataset.periodo), el.dataset.doc, el.value); });
   }
-  if(pendientes.length===0){ showToast('No hay cambios sin guardar.'); return; }
+  if(!hayCambiosDePersona()){ bitLiberar(); if(pendientes.length>0) programarGuardado(0); showToast('No hay cambios sin guardar.'); return; }
   if(isAdmin(currentUser) && Object.keys(_cerradoTocados).length && !_confirmadoCerrado){ viewState.modalCerrado = true; render(); return; }
   if(isAdmin(currentUser) && Object.keys(_cerradoTocados).length){
     try{ registrar('Permisos', 'Modificó período(s) ya cerrado(s): P'+Object.keys(_cerradoTocados).join(', P')); }catch(e){}
@@ -5431,7 +5444,7 @@ function latirPresencia(){
   if(!currentUser || sesionEstudiante || vistaEstudiantePreview || document.hidden || (motor!=='compartido' && motor!=='nube')) return;
   const id = currentUser.id;
   _ultLatido = Date.now();
-  try{ const L = bitTomar(); commit(d=>{ d.presencia = d.presencia || {}; d.presencia[id] = Date.now(); bitPoner(d, L); }); }catch(e){}
+  try{ const L = bitTomar(); commit(cambioAuto(d=>{ d.presencia = d.presencia || {}; d.presencia[id] = Date.now(); bitPoner(d, L); })); }catch(e){}
 }
 setInterval(latirPresencia, 60*1000);
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) setTimeout(latirPresencia, 2000); });
@@ -11370,12 +11383,12 @@ function registrar(accion, detalle){
   if(esPropietario(currentUser) && !propEnVistaDocente(currentUser)) linea.propietario = true;
   if(accion!=='Ingreso' && accion!=='Navegación' && accion!=='Sesión'){ try{ sesAct(); if(_ses) _ses.cambios++; }catch(e){} }
   const L = bitTomar();
-  commit(doc=>{
+  commit(cambioAuto(doc=>{
     doc.bitacora = doc.bitacora || [];
     bitPoner(doc, L);
     doc.bitacora.push(linea);
     bitRecortar(doc);
-  });
+  }));
 }
 /* ===== Bitácora detallada =====
    Todo lo que se va haciendo (paneles, notas, hojas, sesión) se junta en memoria y se sube junto con el
@@ -11393,7 +11406,17 @@ function bitRecortar(doc){
   if(sobra>0) doc.bitacora.splice(0, sobra);
 }
 /* Saca lo pendiente de la memoria (para ponerlo dentro de un guardado). Se pone dentro del cambio con bitPoner, que se puede repetir sin duplicar */
-function bitTomar(){ const L = _navBuf; _navBuf = []; _detBuf = {}; return L; }
+/* Las líneas de notas/hojas escritas en un panel de "Guardar cambios" esperan: solo salen a la Bitácora cuando esos cambios ya se guardaron de verdad */
+let _sgPend = false;
+const _bitEsp = new Set();
+function bitTomar(){
+  const toma = [], queda = [], detQ = {};
+  _navBuf.forEach(l=>{ (_bitEsp.has(l) ? queda : toma).push(l); });
+  Object.keys(_detBuf).forEach(k=>{ if(_bitEsp.has(_detBuf[k].linea)) detQ[k] = _detBuf[k]; });
+  _navBuf = queda; _detBuf = detQ;
+  return toma;
+}
+function bitLiberar(){ _bitEsp.clear(); }
 function bitPoner(doc, L){
   if(!L || !L.length) return;
   doc.bitacora = doc.bitacora || [];
@@ -11402,7 +11425,7 @@ function bitPoner(doc, L){
 }
 function bitVolcarYa(){
   if(!_navBuf.length) return;
-  try{ const L = bitTomar(); commit(d=>{ bitPoner(d, L); }); }catch(e){}
+  try{ const L = bitTomar(); if(!L.length) return; commit(cambioAuto(d=>{ bitPoner(d, L); })); programarGuardado(0); }catch(e){}
 }
 function bitCorto(t, n){ t = String(t==null?'':t).replace(/\s+/g,' ').trim(); return t.length>(n||50) ? t.slice(0,(n||50)-1)+'…' : t; }
 /* Una línea de bitácora que se va completando: encabezado + lista de detalles (el mismo detalle se reemplaza por el último valor) */
@@ -11420,6 +11443,8 @@ function bitDet(accion, clave, encabezado, itemKey, itemTxt){
     sesAct();
     if(!b.items.has(itemKey) && _ses) _ses.cambios++;
     b.items.delete(itemKey); b.items.set(itemKey, itemTxt);
+    /* en paneles de "Guardar cambios": la línea sale ya, marcada; la Bitácora dice si después se guardó o no */
+    try{ if(esVistaGuardadoManual()){ b.linea.sg = new Date().toISOString(); _sgPend = true; } }catch(e){}
     const arr = Array.from(b.items.values());
     b.linea.detalle = b.enc + ': ' + arr.slice(-40).join('; ') + (arr.length>40 ? ' (y '+(arr.length-40)+' más antes)' : '');
   }catch(e){}
@@ -11475,7 +11500,7 @@ try{
   if(g && g.uid){ if(Date.now() - g.ult > SES_GAP){ sesCerrarObj(g); localStorage.removeItem('ses_actual'); } else _ses = g; }
 }catch(e){}
 ['click','keydown','touchstart'].forEach(ev=>document.addEventListener(ev, ()=>{ try{ sesAct(); }catch(e){} }, {passive:true, capture:true}));
-document.addEventListener('visibilitychange', ()=>{ if(document.hidden){ sesGuardarLocal(); if(typeof motor!=='undefined' && (motor==='compartido'||motor==='nube')) bitVolcarYa(); } });
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden){ sesGuardarLocal(); if(currentUser && !sesionEstudiante && pendientes.length>0) programarGuardado(0); if(typeof motor!=='undefined' && (motor==='compartido'||motor==='nube')) bitVolcarYa(); } });
 function fechaLegible(iso){
   try{
     const d = new Date(iso);
@@ -11518,9 +11543,17 @@ function renderBitacora(){
   todo.forEach(l=>{
     if(!resumen[l.userId]) resumen[l.userId] = {ingresos:0, acciones:0, ultimo:l.ts};
     if(l.accion === 'Ingreso') resumen[l.userId].ingresos++;
-    else if(l.accion !== 'Navegación' && l.accion !== 'Sesión') resumen[l.userId].acciones++;
+    else if(l.accion !== 'Navegación' && l.accion !== 'Sesión' && l.accion !== 'Guardado') resumen[l.userId].acciones++;
     if(l.ts > resumen[l.userId].ultimo) resumen[l.userId].ultimo = l.ts;
   });
+  const guardMax = {};
+  (DB.bitacora || []).forEach(l=>{ if(l.accion==='Guardado' && String(l.ts) > (guardMax[l.userId]||'')) guardMax[l.userId] = l.ts; });
+  const estadoGuardado = l => {
+    if(!l.sg) return '';
+    if((guardMax[l.userId]||'') >= l.sg) return ' <b style="color:#1F7A4D;">✓ Se guardó</b>';
+    if(Date.now() - new Date(l.sg).getTime() < 10*60000) return ' <b style="color:#B7791F;">⏳ Todavía sin guardar</b>';
+    return ' <b style="color:#B3262E;">⚠ NO SE GUARDÓ</b>';
+  };
   const u = quien ? DB.docentes.find(x=>x.id===quien) : null;
 
   // "Activos recientemente": no hay conexión en vivo con el servidor, así
@@ -11624,7 +11657,7 @@ function renderBitacora(){
           ${quien?'':`<td>${esc(l.nombre)}</td>`}
           <td><span class="pill ${l.accion==='Ingreso'?'pill-primary':'pill-muted'}" style="cursor:pointer;"
             title="Ver solo estos movimientos" onclick="setPref('bitAccion','${esc(l.accion)}')">${esc(l.accion)}</span></td>
-          <td style="font-size:12.5px; color:var(--muted);">${esc(l.detalle)}</td>
+          <td style="font-size:12.5px; color:var(--muted);">${esc(l.detalle)}${estadoGuardado(l)}</td>
         </tr>`).join('')}
       </tbody>
     </table>
