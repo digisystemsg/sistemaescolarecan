@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-11-1300">
+<meta name="app-version" content="2026-12-11-1400">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-11-1300';
+const APP_VERSION = '2026-12-11-1400';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -7686,7 +7686,7 @@ function sucSet(campo, valor){
   if(campo==='periodo') b.periodo = Number(valor)||1; else b[campo] = valor;
   if(campo==='desc'){ const btn = document.getElementById('suc_btn_guardar'); if(btn){ btn.disabled = !String(valor).trim(); } }
 }
-function sucCambiarGrado(g){ const b = sucBorr(); b.grado = g; b.asigId = ''; b.ests = []; render(); }
+function sucCambiarGrado(g){ const b = sucBorr(); b.grado = g; b.asigId = ''; b.ests = []; b.busca = ''; render(); }
 function sucAlternar(campo, valor, on){
   const b = sucBorr(); const i = b[campo].indexOf(valor);
   if(on && i<0) b[campo].push(valor); if(!on && i>=0) b[campo].splice(i,1);
@@ -7716,9 +7716,9 @@ function sucFormulario(){
       <div class="field"><label>Materia (opcional)</label>
         <select onchange="sucSet('asigId', this.value)"><option value="">Ninguna</option>${asigs.map(a=>`<option value="${esc(a.id)}" ${b.asigId===a.id?'selected':''}>${esc(a.nombre)}</option>`).join('')}</select>
         <p class="nota-chica" style="margin-top:4px;">La clase en la que ocurrió, si aplica.</p></div>
-      <div class="field"><label>Estudiante(s) involucrado(s)</label>
-        ${!b.grado?'<p class="nota-chica">Primero elige el aula.</p>':`<div class="rep-opciones" style="max-height:150px; overflow:auto;">${ests.map(e=>`<label class="check-chip"><input type="checkbox" ${b.ests.indexOf(e.id)>=0?'checked':''} onchange="sucAlternar('ests','${esc(e.id)}',this.checked)"> ${esc(apellidosDe(e))}, ${esc(nombresDe(e))}</label>`).join('')}</div>
-        <p class="nota-chica" style="margin-top:4px;">Marca uno o más.</p>`}</div>
+      <div class="field"><label>Estudiante involucrado</label>
+        ${!b.grado?'<p class="nota-chica">Primero elige el aula.</p>':`${sucCajaEst()}
+        <p class="nota-chica" style="margin-top:4px;">Puedes escribir un nombre o apellido, o abrir la lista y elegir uno.</p>`}</div>
       <div class="field"><label>Fecha del hecho</label><input type="date" value="${esc(b.fecha)}" onchange="sucSet('fecha', this.value)"></div>
       <div class="field"><label>Hora aproximada</label><input type="time" value="${esc(b.hora)}" onchange="sucSet('hora', this.value)"></div>
       <div class="field"><label>Lugar</label><input type="text" value="${esc(b.lugar)}" placeholder="Ej.: aula, recreo, cancha" oninput="sucSet('lugar', this.value)"></div>
@@ -7736,6 +7736,46 @@ function sucFormulario(){
       <button class="btn" onclick="sucDescargarForm()">Descargar en PDF</button>
     </div></div>`;
 }
+function sucNorm(t){ return String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(); }
+function sucNombreEst(e){ return apellidosDe(e) + ', ' + nombresDe(e); }
+/* Caja de estudiante: se puede escribir para buscar y también abrir la lista para elegir */
+function sucCajaEst(){
+  const b = sucBorr();
+  const elegido = b.ests[0] ? DB.estudiantes.find(e=>e.id===b.ests[0]) : null;
+  return `<div id="suc_caja" style="position:relative;">
+    <input type="text" id="suc_est_in" value="${esc(elegido ? sucNombreEst(elegido) : (b.busca||''))}" placeholder="Escribe para buscar o toca para elegir…" autocomplete="off"
+      onfocus="sucEstAbrir(true)" onclick="sucEstAbrir(true)" oninput="sucEstEscribir(this.value)" style="padding-right:34px;">
+    <span onmousedown="event.preventDefault(); sucEstAbrir(document.getElementById('suc_est_dd').style.display==='none')" style="position:absolute; right:10px; top:9px; cursor:pointer; color:var(--muted);">▾</span>
+    <div id="suc_est_dd" style="display:none; position:absolute; left:0; right:0; top:100%; z-index:50; background:#fff; border:1px solid var(--border,#d6dbe6); border-radius:8px; box-shadow:0 8px 24px rgba(20,40,75,.18); max-height:230px; overflow:auto; margin-top:2px;"></div>
+  </div>`;
+}
+function sucEstOpciones(filtro){
+  const b = sucBorr();
+  const todos = b.grado ? ordenarEstudiantes(DB.estudiantes.filter(e=>e.grado===b.grado), 'apellidos') : [];
+  const palabras = sucNorm(filtro).split(/\s+/).filter(Boolean);
+  const lista = todos.filter(e=>{ const n = sucNorm(sucNombreEst(e)); return palabras.every(w=>n.indexOf(w)>=0); });
+  if(!lista.length) return '<div style="padding:10px 12px; color:var(--muted); font-size:13px;">Nadie en esta aula tiene ese nombre.</div>';
+  return lista.map(e=>`<div onmousedown="event.preventDefault(); sucEstPick('${esc(e.id)}')" style="padding:8px 12px; cursor:pointer; font-size:14px; ${b.ests[0]===e.id?'background:#EFE9F8; font-weight:600;':''}" onmouseover="this.style.background='#F3F6FB'" onmouseout="this.style.background='${b.ests[0]===e.id?'#EFE9F8':''}'">${esc(sucNombreEst(e))}</div>`).join('');
+}
+function sucEstAbrir(abrir){
+  const dd = document.getElementById('suc_est_dd'); if(!dd) return;
+  if(!abrir){ dd.style.display = 'none'; return; }
+  const inp = document.getElementById('suc_est_in'), b = sucBorr();
+  dd.innerHTML = sucEstOpciones(b.ests[0] ? '' : (inp ? inp.value : ''));   // con un estudiante ya elegido, se ven todos para poder cambiar
+  dd.style.display = 'block';
+}
+function sucEstEscribir(v){
+  const b = sucBorr(); b.ests = []; b.busca = v;
+  const dd = document.getElementById('suc_est_dd'); if(!dd) return;
+  dd.innerHTML = sucEstOpciones(v); dd.style.display = 'block';
+}
+function sucEstPick(id){
+  const b = sucBorr(); b.ests = [id]; b.busca = '';
+  const e = DB.estudiantes.find(x=>x.id===id), inp = document.getElementById('suc_est_in');
+  if(inp && e) inp.value = sucNombreEst(e);
+  sucEstAbrir(false);
+}
+document.addEventListener('mousedown', ev=>{ const c = document.getElementById('suc_caja'); if(c && !c.contains(ev.target)) sucEstAbrir(false); });
 function sucDelFormulario(){
   const b = sucBorr();
   const ests = b.ests.map(id=>DB.estudiantes.find(e=>e.id===id)).filter(Boolean);
@@ -7750,7 +7790,7 @@ async function sucGuardar(){
   if(sucGuardar._enCurso) return;
   const b = sucBorr();
   if(!b.grado){ showToast('Elige el aula.'); return; }
-  if(!b.ests.length){ showToast('Marca al menos un estudiante.'); return; }
+  if(!b.ests.length){ showToast('Elige el estudiante.'); return; }
   if(!b.desc.trim()){ showToast('Describe lo sucedido.'); return; }
   sucGuardar._enCurso = true;
   const btn = document.getElementById('suc_btn_guardar'); if(btn){ btn.disabled = true; btn.textContent = 'Guardando…'; }
