@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-11-1000">
+<meta name="app-version" content="2026-12-11-1300">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1107,7 +1107,7 @@
 
 <script>
 /* ============================= ESTADO ============================= */
-let DB = { parv:{}, cartasRecup:{}, caract:{}, conducta:{}, notasTs:{}, estudiantes:[], asignaturas:[], docentes:[], calificaciones:{}, config:{ grados:[], periodos:4 }, actividades:{}, soporte:[], mensajes:[], reuniones:[] };
+let DB = { parv:{}, sucesos:[], cartasRecup:{}, caract:{}, conducta:{}, notasTs:{}, estudiantes:[], asignaturas:[], docentes:[], calificaciones:{}, config:{ grados:[], periodos:4 }, actividades:{}, soporte:[], mensajes:[], reuniones:[] };
 let baseCompletaCargada = false;         // true una vez que se descargó la base completa (solo docentes/admin)
 let sesionEstudianteCred = null;         // {usuario, claveHash} en memoria, para reautenticar sin pedir de nuevo
 /* Vista previa de "cómo lo vería un estudiante": no es una sesión real, no
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-11-1000';
+const APP_VERSION = '2026-12-11-1300';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1318,6 +1318,9 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
+  {v:'2026-12-11-1300', items:[
+    {t:'Registro de sucesos', x:'Nuevo panel para dejar constancia de acontecimientos que no son una falta disciplinaria: un accidente, un problema de salud, un daño, una situación con la familia. Escribes la descripción como prefieras, marcas a quién se avisó y puedes descargarlo en PDF con el logo de la escuela. En Historial lo filtras por período, aula, estudiante, materia o tipo.', panel:'sucesos', para:'todos'}
+  ]},
   {v:'2026-12-11-1000', items:[
     {t:'Cierre de período y recuperación', x:'En el Panel principal ahora puedes elegir, por aula y materia, a quiénes les dejas abiertas las notas cuando el período cierra: a los que dejaron el examen o a los que dejaron la materia. Así puedes poner la recuperación. En Cartas de recuperación también puedes elegir qué cartas mostrar: por examen o por materia.', panel:'panel', para:'todos'}
   ]},
@@ -2082,7 +2085,7 @@ function docActual(){
     curriculo: DB.curriculo, tareas: DB.tareas, estados: DB.estados,
     observaciones: DB.observaciones, ajustes: DB.ajustes, rubros: DB.rubros,
     boletaDatos: DB.boletaDatos, hojas: DB.hojas, bitacora: DB.bitacora, reportes: DB.reportes, averias: DB.averias,
-    soporte: DB.soporte, mensajes: DB.mensajes, reportesEliminados: DB.reportesEliminados, reuniones: DB.reuniones,
+    soporte: DB.soporte, mensajes: DB.mensajes, reportesEliminados: DB.reportesEliminados, sucesos: DB.sucesos, reuniones: DB.reuniones,
     reunionesEliminadas: DB.reunionesEliminadas, cartasRecup: DB.cartasRecup, caract: DB.caract, conducta: DB.conducta, avisos: DB.avisos, accesos: DB.accesos, pausa: DB.pausa, presencia: DB.presencia, asistencia: DB.asistencia, complemento: DB.complemento, permisosMod: DB.permisosMod, parv: DB.parv
   };
 }
@@ -2108,6 +2111,7 @@ function adoptarDoc(doc){
   DB.mensajes = doc.mensajes || [];
   DB.reportesEliminados = doc.reportesEliminados || [];
   DB.reuniones = doc.reuniones || [];
+  DB.sucesos = doc.sucesos || [];
   DB.reunionesEliminadas = doc.reunionesEliminadas || [];
   DB.cartasRecup = doc.cartasRecup || {};
   DB.caract = doc.caract || {};
@@ -7531,6 +7535,7 @@ const NAV_ITEMS = [
   {id:'estudiantes', label:'Estudiantes'},
   {id:'asistencia', label:'Asistencia'},
   {id:'reportes', label:'Conducta'},
+  {id:'sucesos', label:'Registro de sucesos'},
   {id:'hojas', label:'Hojas de tareas'},
   {id:'calificaciones', label:'Calificaciones'},
   {id:'tareas', label:'Registro y alertas de tareas'},
@@ -7554,8 +7559,9 @@ function navLabel(n){ return (n.id==='seguimiento' && !verSeguimientoTodos(curre
 function navAllowed(id){
   if(id==='parvularia') return parvPuede(currentUser);
   if(id==='horarios') return false;   // Horarios se abre desde el Panel principal
-  if(parvEsDoc(currentUser) && ['panel','asistencia','reportes','mensajes','averias','soporte'].indexOf(id)<0) return false;   // docentes de Parvularia: menú reducido
+  if(parvEsDoc(currentUser) && ['panel','asistencia','reportes','sucesos','mensajes','averias','soporte'].indexOf(id)<0) return false;   // docentes de Parvularia: menú reducido
   if(id==='asistencia') return asisAcceso();
+  if(id==='sucesos') return !sesionEstudiante;
   if(id==='bitacora') return canManageAcademicData(currentUser);
   if(id==='personalizar') return !esRegAcademico(currentUser) && (canManageAcademicData(currentUser) || puedePersonalizarMensajes(currentUser));
   if(id==='docentes') return canManageAcademicData(currentUser);
@@ -7656,6 +7662,193 @@ function volverAtras(){
   render();
   guardarSesion();
 }
+/* ============================= REGISTRO DE SUCESOS =============================
+   Acontecimientos que no son una falta disciplinaria (un accidente, un problema de salud, un daño, una situación
+   con la familia…). Cualquier docente puede registrarlos. Dirección (acceso total), Coordinación de disciplina y
+   Registro académico ven todos; los demás ven los que ellos mismos hicieron.
+   DB.sucesos = [{id, numero, ts, periodo, grado, asigId, asigNombre, estIds[], estudiantes[], fecha, hora, lugar,
+                  tipo, avisos[], descripcion, imagen, docente, docenteId}] */
+const SUC_TIPOS = ['Accidente o golpe','Salud del estudiante','Conflicto entre estudiantes','Daño o pérdida de objetos','Situación con la familia','Otro'];
+const SUC_AVISOS = ['Padres de familia','Dirección','Coordinación de disciplina','Orientador(a)','Enfermería / emergencia','Registro académico','Recepción'];
+function sucVeTodos(u){ u = u || currentUser; return !!u && (isAdmin(u) || !!u.coordinadorDisciplina || esRegAcademico(u)); }
+function sucPuedeCrear(u){ u = u || currentUser; return !!u && !sesionEstudiante && !u.soloLectura && !esRegAcademico(u); }
+function sucVisibles(u){
+  u = u || currentUser;
+  const todos = (DB.sucesos||[]).slice();
+  return (sucVeTodos(u) ? todos : todos.filter(s=>s.docenteId===u.id)).sort((a,b)=>(b.numero||0)-(a.numero||0) || String(b.ts).localeCompare(String(a.ts)));
+}
+function sucBorr(){
+  if(!viewState.sucBorr) viewState.sucBorr = {periodo:condPeriodoActual(), grado:'', asigId:'', ests:[], fecha:new Date().toISOString().slice(0,10), hora:'', lugar:'', tipo:SUC_TIPOS[0], avisos:[], desc:''};
+  return viewState.sucBorr;
+}
+function sucSet(campo, valor){
+  const b = sucBorr();
+  if(campo==='periodo') b.periodo = Number(valor)||1; else b[campo] = valor;
+  if(campo==='desc'){ const btn = document.getElementById('suc_btn_guardar'); if(btn){ btn.disabled = !String(valor).trim(); } }
+}
+function sucCambiarGrado(g){ const b = sucBorr(); b.grado = g; b.asigId = ''; b.ests = []; render(); }
+function sucAlternar(campo, valor, on){
+  const b = sucBorr(); const i = b[campo].indexOf(valor);
+  if(on && i<0) b[campo].push(valor); if(!on && i>=0) b[campo].splice(i,1);
+}
+function renderSucesos(){
+  if(sesionEstudiante) return renderNoAccess();
+  const vista = (getPref('sucVista','nuevo')==='historial' || !sucPuedeCrear()) ? 'historial' : 'nuevo';
+  const tabs = `<div class="period-tabs">
+    ${sucPuedeCrear()?`<div class="period-tab ${vista==='nuevo'?'active':''}" onclick="setPref('sucVista','nuevo')">Nuevo registro</div>`:''}
+    <div class="period-tab ${vista==='historial'?'active':''}" onclick="setPref('sucVista','historial')">Historial</div></div>`;
+  const cab = `<div class="page-head"><p class="page-eyebrow">Evaluación</p><h1 class="page-title">Registro de sucesos</h1>
+    <p class="page-desc">Para dejar constancia de acontecimientos que no son una falta disciplinaria: un accidente, un problema de salud, un daño, una situación con la familia… ${sucVeTodos()?'Aquí ves todos los registros.':'Ves los que tú has hecho; Dirección y Disciplina ven todos.'}</p></div>`;
+  return cab + tabs + (vista==='nuevo' ? sucFormulario() : sucHistorial());
+}
+function sucFormulario(){
+  const b = sucBorr();
+  const grados = (DB.config && DB.config.grados) || [];
+  const ests = b.grado ? ordenarEstudiantes(DB.estudiantes.filter(e=>e.grado===b.grado), 'apellidos') : [];
+  const asigs = b.grado ? asignaturasDeGrado(b.grado) : [];
+  return `<div class="card" style="border-radius:0 var(--radius) var(--radius) var(--radius); border-left:4px solid #6B4FA0;">
+    <p class="card-title">Nuevo registro <span class="pill" style="background:#EFE9F8;color:#4B3380;">Suceso</span></p>
+    <div class="grid grid-2">
+      <div class="field"><label>Período</label>
+        <select onchange="sucSet('periodo', this.value)">${[1,2,3,4].map(p=>`<option value="${p}" ${b.periodo===p?'selected':''}>${ROM[p]} período</option>`).join('')}</select></div>
+      <div class="field"><label>Aula</label>
+        <select onchange="sucCambiarGrado(this.value)"><option value="">Selecciona el grado…</option>${grados.map(g=>`<option value="${esc(g)}" ${b.grado===g?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
+      <div class="field"><label>Materia (opcional)</label>
+        <select onchange="sucSet('asigId', this.value)"><option value="">Ninguna</option>${asigs.map(a=>`<option value="${esc(a.id)}" ${b.asigId===a.id?'selected':''}>${esc(a.nombre)}</option>`).join('')}</select>
+        <p class="nota-chica" style="margin-top:4px;">La clase en la que ocurrió, si aplica.</p></div>
+      <div class="field"><label>Estudiante(s) involucrado(s)</label>
+        ${!b.grado?'<p class="nota-chica">Primero elige el aula.</p>':`<div class="rep-opciones" style="max-height:150px; overflow:auto;">${ests.map(e=>`<label class="check-chip"><input type="checkbox" ${b.ests.indexOf(e.id)>=0?'checked':''} onchange="sucAlternar('ests','${esc(e.id)}',this.checked)"> ${esc(apellidosDe(e))}, ${esc(nombresDe(e))}</label>`).join('')}</div>
+        <p class="nota-chica" style="margin-top:4px;">Marca uno o más.</p>`}</div>
+      <div class="field"><label>Fecha del hecho</label><input type="date" value="${esc(b.fecha)}" onchange="sucSet('fecha', this.value)"></div>
+      <div class="field"><label>Hora aproximada</label><input type="time" value="${esc(b.hora)}" onchange="sucSet('hora', this.value)"></div>
+      <div class="field"><label>Lugar</label><input type="text" value="${esc(b.lugar)}" placeholder="Ej.: aula, recreo, cancha" oninput="sucSet('lugar', this.value)"></div>
+      <div class="field"><label>Tipo de suceso</label>
+        <select onchange="sucSet('tipo', this.value)">${SUC_TIPOS.map(t=>`<option ${b.tipo===t?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
+    </div>
+    <div class="field"><label>A quién se avisó</label><div class="rep-opciones">${SUC_AVISOS.map(t=>`<label class="check-chip"><input type="checkbox" ${b.avisos.indexOf(t)>=0?'checked':''} onchange="sucAlternar('avisos','${esc(t)}',this.checked)"> ${esc(t)}</label>`).join('')}</div></div>
+    <div class="field"><label>Descripción del suceso</label>
+      <textarea id="suc_desc" rows="7" placeholder="Escribe lo sucedido como prefieras: qué pasó, qué se hizo y el seguimiento. Describe el hecho con precisión y sin juicios de valor." oninput="sucSet('desc', this.value)">${esc(b.desc)}</textarea></div>
+    <div class="field"><label>Fotografía (opcional)</label><input type="file" id="suc_imagen" accept="image/*">
+      <p class="nota-chica" style="margin-top:4px;">Solo si hace falta como evidencia.</p></div>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="suc_btn_guardar" onclick="sucGuardar()" ${b.desc.trim()?'':'disabled'}>Guardar registro</button>
+      <button class="btn" onclick="sucVistaPrevia()">Vista previa</button>
+      <button class="btn" onclick="sucDescargarForm()">Descargar en PDF</button>
+    </div></div>`;
+}
+function sucDelFormulario(){
+  const b = sucBorr();
+  const ests = b.ests.map(id=>DB.estudiantes.find(e=>e.id===id)).filter(Boolean);
+  const asig = DB.asignaturas.find(a=>a.id===b.asigId);
+  return {id:'previo', numero:0, ts:new Date().toISOString(), periodo:b.periodo, grado:b.grado, asigId:b.asigId, asigNombre:asig?asig.nombre:'',
+    estIds:ests.map(e=>e.id), estudiantes:ests.map(e=>apellidosDe(e)+', '+nombresDe(e)), fecha:b.fecha, hora:b.hora, lugar:b.lugar, tipo:b.tipo,
+    avisos:b.avisos.slice(), descripcion:b.desc.trim(), imagen:null, docente:currentUser.nombre, docenteId:currentUser.id};
+}
+function sucVistaPrevia(){ const s = sucDelFormulario(); if(!s.grado){ showToast('Elige el aula primero.'); return; } imprimirSucesos([s], 'VISTA PREVIA — Registro de suceso', true); }
+function sucDescargarForm(){ const s = sucDelFormulario(); if(!s.grado){ showToast('Elige el aula primero.'); return; } imprimirSucesos([s], 'REGISTRO DE SUCESO ' + s.grado); }
+async function sucGuardar(){
+  if(sucGuardar._enCurso) return;
+  const b = sucBorr();
+  if(!b.grado){ showToast('Elige el aula.'); return; }
+  if(!b.ests.length){ showToast('Marca al menos un estudiante.'); return; }
+  if(!b.desc.trim()){ showToast('Describe lo sucedido.'); return; }
+  sucGuardar._enCurso = true;
+  const btn = document.getElementById('suc_btn_guardar'); if(btn){ btn.disabled = true; btn.textContent = 'Guardando…'; }
+  try{
+    let imagen = null;
+    try{ imagen = await imagenDeInput('suc_imagen', 1000); }catch(e){ showToast('No se pudo procesar la foto; se guarda el registro sin ella.'); }
+    const s = sucDelFormulario();
+    s.id = uid('suc'); s.imagen = imagen; s.ts = new Date().toISOString();
+    s.numero = Math.max(0, ...(DB.sucesos||[]).map(x=>x.numero||0)) + 1;
+    commit(doc=>{
+      doc.sucesos = doc.sucesos || [];
+      if(doc.sucesos.some(x=>x.id===s.id)) return;
+      if(doc.sucesos.some(x=>x.numero===s.numero)) s.numero = Math.max(0, ...doc.sucesos.map(x=>x.numero||0)) + 1;
+      doc.sucesos.push(s);
+    });
+    registrar('Registro de sucesos', 'N.º ' + String(s.numero).padStart(3,'0') + ' · ' + s.tipo + ' · ' + s.grado + ' · ' + s.estudiantes.join(', '));
+    const ok = await esperarGuardado(15000);
+    viewState.sucBorr = null;
+    showToast(ok ? '✓ Registro guardado y confirmado. El formulario quedó en blanco.' : '⏳ El registro quedó en espera: no se pudo confirmar el guardado (internet lento). No cierres la página.');
+    render();
+  }catch(e){ console.error('sucGuardar', e); showToast('Ocurrió un problema al guardar. Intenta de nuevo.'); }
+  finally{ sucGuardar._enCurso = false; const b2 = document.getElementById('suc_btn_guardar'); if(b2 && document.body.contains(b2)){ b2.textContent = 'Guardar registro'; b2.disabled = !sucBorr().desc.trim(); } }
+}
+function sucHistorial(){
+  const todos = sucVisibles();
+  const fP = getPref('sucFP',''), fG = getPref('sucFG',''), fE = getPref('sucFE',''), fM = getPref('sucFM',''), fD = getPref('sucFD',''), fT = getPref('sucFT','');
+  const lista = todos.filter(s=>(!fP || String(s.periodo)===fP) && (!fG || s.grado===fG) && (!fE || (s.estIds||[]).indexOf(fE)>=0) && (!fM || s.asigId===fM) && (!fD || s.docenteId===fD) && (!fT || s.tipo===fT));
+  const unicos = (arr, key) => { const m = {}; arr.forEach(x=>{ if(x[0]) m[x[0]] = x[1]; }); return Object.keys(m).map(k=>[k, m[k]]).sort((a,b)=>String(a[1]).localeCompare(String(b[1]),'es')); };
+  const optG = unicos(todos.map(s=>[s.grado, s.grado]));
+  const optE = unicos([].concat.apply([], todos.map(s=>(s.estIds||[]).map((id,i)=>[id, (s.estudiantes||[])[i]||id]))));
+  const optM = unicos(todos.map(s=>[s.asigId, s.asigNombre]));
+  const optD = unicos(todos.map(s=>[s.docenteId, s.docente]));
+  const sel = (label, pref, valor, opciones, todasTxt) => `<div class="field"><label>${label}</label><select onchange="setPref('${pref}', this.value)"><option value="">${todasTxt}</option>${opciones.map(o=>`<option value="${esc(o[0])}" ${valor===o[0]?'selected':''}>${esc(o[1])}</option>`).join('')}</select></div>`;
+  return `<div class="card" style="border-radius:0 var(--radius) var(--radius) var(--radius);">
+    <div class="filters">
+      ${sel('Período','sucFP',fP,[1,2,3,4].map(p=>[String(p), ROM[p]+' período']),'Todos')}
+      ${sel('Aula','sucFG',fG,optG,'Todas las aulas')}
+      ${sel('Estudiante','sucFE',fE,optE,'Todos')}
+      ${sel('Materia','sucFM',fM,optM,'Todas')}
+      ${sucVeTodos() ? sel('Docente','sucFD',fD,optD,'Todos') : ''}
+      ${sel('Tipo de suceso','sucFT',fT,SUC_TIPOS.map(t=>[t,t]),'Todos')}
+      ${(fP||fG||fE||fM||fD||fT)?`<button class="btn" onclick="['sucFP','sucFG','sucFE','sucFM','sucFD','sucFT'].forEach(k=>setPref(k,''))">Quitar filtros</button>`:''}
+    </div>
+    <p class="card-title">Registros <span class="pill pill-muted">${lista.length} registro(s)</span></p>
+    <div class="table-wrap"><table><thead><tr><th>N°</th><th>Fecha</th><th>Período</th><th>Aula</th><th>Estudiante(s)</th><th>Materia</th><th>Tipo</th><th>Docente</th><th></th></tr></thead><tbody>
+    ${lista.length===0?`<tr><td colspan="9" class="empty">Todavía no hay registros${(fP||fG||fE||fM||fD||fT)?' con esos filtros':''}.</td></tr>`:''}
+    ${lista.slice(0,300).map(s=>{ const n = (s.estudiantes||[]); return `<tr>
+      <td class="mono">${String(s.numero||'').padStart(3,'0')}</td><td class="mono">${esc(String(s.fecha||s.ts).slice(0,10).split('-').reverse().join('/'))}</td>
+      <td>${esc(ROM[s.periodo]||'')}</td><td>${esc(s.grado)}</td><td>${esc(n[0]||'')}${n.length>1?' +'+(n.length-1):''}</td><td>${esc(s.asigNombre||'—')}</td>
+      <td><span class="pill" style="background:#EFE9F8;color:#4B3380;">${esc(s.tipo)}</span></td><td>${esc(s.docente)}</td>
+      <td style="white-space:nowrap;"><button class="icon-btn" onclick="sucVer('${esc(s.id)}', true)">Ver</button> <button class="icon-btn" onclick="sucVer('${esc(s.id)}', false)">PDF</button></td></tr>`; }).join('')}
+    </tbody></table></div></div>`;
+}
+function sucVer(id, soloVer){
+  const s = (DB.sucesos||[]).find(x=>x.id===id);
+  if(!s || !(sucVeTodos() || s.docenteId===currentUser.id)){ showToast('No se encontró el registro.'); return; }
+  imprimirSucesos([s], 'REGISTRO DE SUCESO ' + String(s.numero||'').padStart(3,'0'), !!soloVer);
+}
+function hojaSucesoHtml(s, aj, q){
+  const num = s.numero ? 'Registro de suceso Nº ' + String(s.numero).padStart(3,'0') : 'Registro de suceso';
+  const op = (t,on)=>`<div class="opc">${marcaRad(on)} ${q(t)}</div>`;
+  const fecha = String(s.fecha||'').split('-').reverse().join('/');
+  return `<div class="pagina sucp"><div class="hoja hojafull suc">
+    <div class="cabbox">${aj.logo?`<img src="${aj.logo}" class="logo" style="width:52px;height:52px;">`:''}
+      <div class="cabtxt">
+        <p style="margin:0 0 4px;font-weight:bold;font-size:12pt;color:#14284B;">${q((aj.nombreColegio||'').toUpperCase())}</p>
+        <p class="reinc" style="text-align:left;">${q(num)} <b class="cod">SU</b></p>
+        <p class="dato"><b>Estudiante(s):</b> <span class="lin ancho">${q((s.estudiantes||[]).join(' · '))}</span></p>
+        <p class="dato"><b>Grado:</b> <span class="lin" style="min-width:80px">${q(s.grado||'')}</span> &nbsp; <b>Período:</b> <span class="lin" style="min-width:70px">${q(ROM[s.periodo]||'')}</span> &nbsp; <b>Materia:</b> <span class="lin" style="min-width:100px">${q(s.asigNombre||'')}</span></p>
+        ${s.ts&&s.id!=='previo'?`<p style="margin:2px 0 0;font-size:7.5pt;color:#555;">Realizado: ${q(fechaLegible(s.ts))}</p>`:''}
+      </div></div>
+    <div class="marco">
+      <p class="titm">Registro de suceso — no constituye una falta disciplinaria</p>
+      <p class="dato"><b>Fecha:</b> <span class="lin">${q(fecha)}</span> &nbsp; <b>Hora:</b> <span class="lin">${q(s.hora||'')}</span> &nbsp; <b>Lugar:</b> <span class="lin">${q(s.lugar||'')}</span></p>
+      <p class="dato"><b>Tipo de suceso:</b> <span class="lin medio">${q(s.tipo||'')}</span></p>
+      <p class="titm">Se avisó a</p>
+      <div class="opcs">${SUC_AVISOS.map(t=>op(t, (s.avisos||[]).indexOf(t)>=0)).join('')}</div>
+      <div class="cajaredonda" style="flex:1 1 auto;"><p class="titm">Descripción del suceso</p>${lineasRep(s.descripcion||'', 15, q)}
+        ${s.imagen?`<div style="text-align:center;margin-top:8px;"><img src="${s.imagen}" style="max-width:100%;max-height:60mm;"></div>`:''}</div>
+      <p class="titm">Firmas</p>
+      <div class="firmas2"><div><span class="ln2"></span><p>Docente</p><p class="nom">${q(s.docente||'')}</p></div><div><span class="ln2"></span><p>Dirección</p></div></div>
+    </div></div></div>`;
+}
+function imprimirSucesos(lista, titulo, soloVer){
+  const aj = DB.ajustes || {};
+  const q = t => String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const cierre = '<' + '/script>';
+  const html = '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>' + q(titulo) + '</title><style>' + estilosReporteCSS() +
+    '.pagina.sucp{ height:auto; min-height:279.4mm; } .hojafull.suc{ height:auto; min-height:249mm; overflow:visible; }' +
+    '@media print{ .pagina.sucp{ min-height:0; } .hojafull.suc{ min-height:249mm; } }' +
+    '</style></head><body>' + lista.map(s=>hojaSucesoHtml(s, aj, q)).join('') +
+    (soloVer ? '' : '<script>window.onload=function(){setTimeout(function(){window.print();},350);};' + cierre) + '</body></html>';
+  const v = window.open('', '_blank');
+  if(!v){ showToast('El navegador bloqueó la ventana emergente. Permítela e intenta de nuevo.'); return; }
+  v.document.write(html); v.document.close();
+  showToast(soloVer ? 'Así se verá el registro impreso.' : 'En el diálogo de impresión elige "Guardar como PDF".');
+}
+
 function renderViewInterno(){
   switch(currentView){
     case 'panel': return renderPanel();
@@ -7669,6 +7862,7 @@ function renderViewInterno(){
     case 'tareas': return renderTareas();
     case 'boletas': return renderBoletas();
     case 'reportes': return renderReportes();
+    case 'sucesos': return renderSucesos();
     case 'asistencia': return renderAsistencia();
     case 'horarios': return renderHorarios();
     case 'averias': return renderAverias();
@@ -12266,40 +12460,102 @@ function renderMensajesNuevos(){
 }
 /* ---- Cierre de período: a quién se le dejan abiertas las notas ---- */
 function renderCierreRecCard(){
-  if(!currentUser || sesionEstudiante || isAdmin(currentUser)) return '';
-  const filas = [], vistos = {};
-  (currentUser.asignaciones||[]).forEach(a=>{ const k = a.grado+'|'+a.asignaturaId; if(!vistos[k]){ vistos[k] = 1; filas.push(a); } });
-  if(!filas.length) return '';
+  if(!currentUser || sesionEstudiante) return '';
+  const adm = isAdmin(currentUser);
   const p = Number(getPref('cierrePer', 0)) || condPeriodoActual();
   const nom = id => (DB.asignaturas.find(x=>x.id===id)||{}).nombre || '';
+  let filas = [], gradoSel = '';
+  if(adm){
+    const gs = (DB.config && DB.config.grados) || [];
+    if(!gs.length) return '';
+    gradoSel = gs.indexOf(getPref('cierreGrado',''))>=0 ? getPref('cierreGrado','') : gs[0];
+    filas = asignaturasDeGrado(gradoSel).map(a=>({grado:gradoSel, asignaturaId:a.id}));
+  }else{
+    const vistos = {};
+    (currentUser.asignaciones||[]).forEach(a=>{ const k = a.grado+'|'+a.asignaturaId; if(!vistos[k]){ vistos[k] = 1; filas.push(a); } });
+    if(!filas.length) return '';
+  }
+  const borr = (viewState.cierreBorr && viewState.cierreBorr.p===p) ? viewState.cierreBorr.v : {};
+  const hayBorr = Object.keys(borr).length>0;
   const cuentas = (g, aid) => {
     let ex = 0, ma = 0;
     estudiantesDelGrado(g, p).forEach(e=>{ const d = cierreDejo(e, aid, p); if(d.examen) ex++; if(d.materia) ma++; });
     return {ex, ma};
   };
-  return `<div class="card" style="margin-bottom:12px"><h3 style="margin:0 0 6px;font-size:16px">🔓 Cierre de período y recuperación</h3>
-    <p class="nota-chica" style="margin:0 0 10px;">Cuando un período cierra, las notas se bloquean. Aquí eliges a quiénes les dejas abiertas las notas de tu materia para poner la recuperación: a quienes dejaron el examen o a quienes dejaron la materia.</p>
+  return `<div class="card" id="cierre_card" style="margin-bottom:12px"><h3 style="margin:0 0 6px;font-size:16px">🔓 Cierre de período y recuperación</h3>
+    <p class="nota-chica" style="margin:0 0 10px;">Cuando un período cierra, las notas se bloquean. Aquí se elige, por aula y materia, a quiénes se les dejan abiertas las notas para poner la recuperación: a quienes dejaron el examen o a quienes dejaron la materia.${adm?' Como tienes acceso total, puedes elegirlo para cualquier docente.':''}</p>
+    <div style="display:flex; gap:12px; flex-wrap:wrap;">
     <div class="field" style="max-width:220px;"><label>Período</label>
-      <select onchange="setPref('cierrePer', Number(this.value))">${[1,2,3,4].map(x=>`<option value="${x}" ${p===x?'selected':''}>Período ${x}${periodoCerrado(x)?' (cerrado)':''}</option>`).join('')}</select></div>
+      <select onchange="cierreCambiarPeriodo(Number(this.value))">${[1,2,3,4].map(x=>`<option value="${x}" ${p===x?'selected':''}>Período ${x}${periodoCerrado(x)?' (cerrado)':''}</option>`).join('')}</select></div>
+    ${adm?`<div class="field" style="max-width:240px;"><label>Aula</label>
+      <select onchange="viewState.cierreBorr=null; setPref('cierreGrado', this.value)">${((DB.config&&DB.config.grados)||[]).map(g=>`<option value="${esc(g)}" ${gradoSel===g?'selected':''}>${esc(g)}</option>`).join('')}</select></div>`:''}
+    </div>
     <div class="table-wrap"><table><thead><tr><th>Aula · Materia</th><th>Dejar abiertas las notas de…</th></tr></thead><tbody>
-    ${filas.map(a=>{ const m = cierreRecModo(a.grado, a.asignaturaId, p), c = cuentas(a.grado, a.asignaturaId);
+    ${filas.length===0?`<tr><td colspan="2" class="empty">Esta aula todavía no tiene materias.</td></tr>`:''}
+    ${filas.map(a=>{ const k = cierreRecClave(a.grado, a.asignaturaId, p); const m = (borr[k]!==undefined) ? borr[k] : cierreRecModo(a.grado, a.asignaturaId, p), c = cuentas(a.grado, a.asignaturaId);
       return `<tr><td>${esc(a.grado)} · ${esc(nom(a.asignaturaId))}</td><td>
-        <select onchange="setCierreRec('${esc(a.grado)}','${esc(a.asignaturaId)}',${p},this.value)">
+        <select onchange="cierreElegir('${esc(a.grado)}','${esc(a.asignaturaId)}',${p},this.value)">
           <option value="ninguno" ${m==='ninguno'?'selected':''}>Ninguno (se bloquea todo)</option>
           <option value="examen" ${m==='examen'?'selected':''}>Los que dejaron el examen (${c.ex})</option>
           <option value="materia" ${m==='materia'?'selected':''}>Los que dejaron la materia (${c.ma})</option>
         </select></td></tr>`; }).join('')}
     </tbody></table></div>
-    <p class="nota-chica" style="margin:8px 0 0;">Se les dejan abiertas todas las notas de esa materia en ese período. Las de los demás estudiantes se bloquean como siempre.</p>
+    <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:10px;">
+      <button class="btn btn-primary" id="cierre_guardar" ${hayBorr?'':'disabled'} onclick="cierreGuardar()">Guardar</button>
+      <span id="cierre_aviso" class="nota-chica" style="margin:0; color:#7A5A1C; font-weight:600;">${hayBorr?'⚠️ Tienes cambios sin guardar':''}</span>
+    </div>
+    <p class="nota-chica" style="margin:8px 0 0;">Se dejan abiertas todas las notas de esa materia en ese período para esos estudiantes. Las de los demás se bloquean como siempre.</p>
   </div>`;
 }
-function setCierreRec(grado, asigId, p, valor){
+/* Lo mismo, pero dentro de Calificaciones: solo la materia y el período que se están viendo */
+function renderCierreRecMini(grado, asigId, p){
+  if(!currentUser || sesionEstudiante || !asigId) return '';
+  if(!isAdmin(currentUser) && !(currentUser.asignaciones||[]).some(a=>a.grado===grado && a.asignaturaId===asigId)) return '';
   const k = cierreRecClave(grado, asigId, p);
-  commit(d=>{
-    d.cartasRecup = d.cartasRecup || {}; d.cartasRecup.cierre = d.cartasRecup.cierre || {};
-    if(valor==='examen' || valor==='materia') d.cartasRecup.cierre[k] = valor; else delete d.cartasRecup.cierre[k];
-  });
-  try{ registrar('Cierre de período', 'Período ' + p + ' · ' + grado + ' · ' + ((DB.asignaturas.find(x=>x.id===asigId)||{}).nombre||'') + ': ' + (valor==='examen' ? 'deja abiertas las notas de quienes dejaron el examen' : (valor==='materia' ? 'deja abiertas las notas de quienes dejaron la materia' : 'se bloquea todo'))); }catch(e){}
+  const borr = (viewState.cierreBorr && viewState.cierreBorr.p===p) ? viewState.cierreBorr.v : {};
+  const m = (borr[k]!==undefined) ? borr[k] : cierreRecModo(grado, asigId, p);
+  let ex = 0, ma = 0;
+  estudiantesDelGrado(grado, p).forEach(e=>{ const d = cierreDejo(e, asigId, p); if(d.examen) ex++; if(d.materia) ma++; });
+  const hay = Object.keys(borr).length>0;
+  return `<div class="card" id="cierre_card" style="margin-bottom:12px; padding:12px 16px;">
+    <p class="card-title" style="margin:0 0 6px;">🔓 Cierre de período y recuperación</p>
+    <p class="nota-chica" style="margin:0 0 8px;">Cuando el período ${p} cierre, ¿a quiénes se les dejan abiertas las notas de esta materia para poner la recuperación?</p>
+    <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+      <select onchange="cierreElegir('${esc(grado)}','${esc(asigId)}',${p},this.value)" style="min-width:260px;">
+        <option value="ninguno" ${m==='ninguno'?'selected':''}>Ninguno (se bloquea todo)</option>
+        <option value="examen" ${m==='examen'?'selected':''}>Los que dejaron el examen (${ex})</option>
+        <option value="materia" ${m==='materia'?'selected':''}>Los que dejaron la materia (${ma})</option>
+      </select>
+      <button class="btn btn-primary btn-sm" id="cierre_guardar" ${hay?'':'disabled'} onclick="cierreGuardar()">Guardar</button>
+      <span id="cierre_aviso" class="nota-chica" style="margin:0; color:#7A5A1C; font-weight:600;">${hay?'⚠️ Tienes cambios sin guardar':''}</span>
+    </div>
+  </div>`;
+}
+function cierreCambiarPeriodo(p){ viewState.cierreBorr = null; setPref('cierrePer', p); }
+function cierreElegir(grado, asigId, p, valor){
+  if(!viewState.cierreBorr || viewState.cierreBorr.p!==p) viewState.cierreBorr = {p:p, v:{}};
+  const k = cierreRecClave(grado, asigId, p);
+  if(valor === cierreRecModo(grado, asigId, p)) delete viewState.cierreBorr.v[k]; else viewState.cierreBorr.v[k] = valor;
+  const hay = Object.keys(viewState.cierreBorr.v).length>0;
+  const b = document.getElementById('cierre_guardar'), a = document.getElementById('cierre_aviso');
+  if(b) b.disabled = !hay;
+  if(a) a.textContent = hay ? '⚠️ Tienes cambios sin guardar' : '';
+}
+function cierreGuardar(){
+  const B = viewState.cierreBorr; if(!B || !Object.keys(B.v).length){ showToast('No hay cambios que guardar.'); return; }
+  const cambios = Object.keys(B.v).map(k=>({k, valor:B.v[k]}));
+  const det = cambios.map(c=>{ const t = c.k.split('|'); return t[0] + ' · ' + ((DB.asignaturas.find(x=>x.id===t[1])||{}).nombre||'') + ': ' + (c.valor==='examen' ? 'abiertas las notas de quienes dejaron el examen' : (c.valor==='materia' ? 'abiertas las notas de quienes dejaron la materia' : 'se bloquea todo')); });
+  _exencionActiva = true;   // elegir esto no es editar notas: no debe frenarlo el bloqueo del período
+  try{
+    commit(d=>{
+      d.cartasRecup = d.cartasRecup || {}; d.cartasRecup.cierre = d.cartasRecup.cierre || {};
+      cambios.forEach(c=>{ if(c.valor==='examen' || c.valor==='materia') d.cartasRecup.cierre[c.k] = c.valor; else delete d.cartasRecup.cierre[c.k]; });
+    });
+    try{ registrar('Cierre de período', 'Período ' + B.p + ' · ' + det.join('; ')); }catch(e){}
+  } finally { _exencionActiva = false; }
+  if(esVistaGuardadoManual()) programarGuardado(0);
+  viewState.cierreBorr = null;
+  showToast('Guardado.');
   render();
 }
 /* ---- Horarios: elegir grado o docente ---- */
@@ -12411,7 +12667,7 @@ function renderPanel(){
   let cuerpo = '';
   if(tab==='resumen'){
     cuerpo = fila + avisoConectar + (adm
-      ? asisTarjetaSolic() + renderPmodAdmin() + renderEnviarAviso() + filaDos + renderHorariosCard() + renderAprobarBienvenidas()
+      ? asisTarjetaSolic() + renderPmodAdmin() + renderEnviarAviso() + filaDos + renderCierreRecCard() + renderHorariosCard() + renderAprobarBienvenidas()
       : renderMensajesNuevos().replace('class="pn-sec"','class="pn-sec" style="margin-top:0"') + renderEnviarAviso() + filaDos + renderCierreRecCard() + renderHorariosCard());
   }else if(tab==='aulas') cuerpo = aulas + asigs + renderVistaEstudianteCard();
   else if(tab==='seguridad') cuerpo = renderControlPausa() + renderCopiasSeguridad() + renderSeguridadAcceso() + renderRegistroTerminos() + renderRegistroAccesos();
@@ -17460,6 +17716,7 @@ function crAplicarTextos(c){
   return c;
 }
 function cartasDeAula(grado, periodo, asigFiltro){
+  if(grado==='*'){ let todas = []; misGrados(currentUser).forEach(g=>{ todas = todas.concat(cartasDeAula(g, periodo, asigFiltro)); }); return todas; }
   const ests = ordenarEstudiantes(estudiantesDelGrado(grado, periodo), getPref('ordenEst','apellidos'));
   const asigs = asignaturasVisibles(grado, currentUser).filter(a=>!asigFiltro || a.id===asigFiltro);
   const out = [];
@@ -17486,9 +17743,9 @@ function renderCartasRecuperacion(){
   if(grados.length===0){
     return `<div class="card"><p class="empty">No tienes aulas asignadas para generar cartas de recuperación.</p></div>`;
   }
-  const grado = (getPref('carGrado','') && grados.includes(getPref('carGrado',''))) ? getPref('carGrado','') : grados[0];
+  const grado = (getPref('carGrado','')==='*' && grados.length>1) ? '*' : ((getPref('carGrado','') && grados.includes(getPref('carGrado',''))) ? getPref('carGrado','') : grados[0]);
   const periodo = Number(getPref('carPeriodo', 1)) || 1;
-  const asigs = asignaturasVisibles(grado, currentUser);
+  const asigs = grado==='*' ? (()=>{ const v = {}; grados.forEach(g=>asignaturasVisibles(g, currentUser).forEach(a=>{ v[a.id] = a; })); return Object.keys(v).map(k=>v[k]); })() : asignaturasVisibles(grado, currentUser);
   let asigSel = getPref('carMateria','');
   if(!asigs.some(a=>a.id===asigSel)) asigSel = '';
   const cartas = cartasDeAula(grado, periodo, asigSel);
@@ -17497,13 +17754,13 @@ function renderCartasRecuperacion(){
   const cfgEdit = crPuedeConfigurar();
   const dis = cfgEdit ? '' : 'disabled';
   const tarjeta = c=>{
-    const puede = canEditGrades(currentUser, grado, c.asig.id);
+    const puede = canEditGrades(currentUser, c.grado, c.asig.id);
     const d2 = puede ? '' : 'disabled';
     const kq = esc(c.k).replace(/'/g,"&#39;");
     return `<details class="card" style="margin-bottom:10px; padding:12px 16px;">
       <summary style="cursor:pointer; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
         <b>${esc(apellidosDe(c.est))}, ${esc(nombresDe(c.est))}</b>
-        <span style="color:var(--muted);">· ${esc(c.asig.nombre)}</span>
+        <span style="color:var(--muted);">· ${esc(c.asig.nombre)}${grado==='*'?' · '+esc(c.grado):''}</span>
         <span class="nota-chica" style="margin:0;">Examen ${Math.round(c.exam)} · Promedio ${Math.round(c.prom)} · ${c.reprobExam && c.reprobProm ? 'reprobó examen y período' : (c.reprobExam ? 'reprobó el examen' : 'aprobó el examen, no el período')}${c.editada?' · <b>editada</b>':''}</span>
       </summary>
       <div style="margin-top:12px;">
@@ -17530,6 +17787,7 @@ function renderCartasRecuperacion(){
   <div class="filters">
     <div class="field"><label>Aula</label>
       <select class="grado-select" onchange="setPref('carMateria',''); setPref('carGrado', this.value)">
+        ${grados.length>1?`<option value="*" ${grado==='*'?'selected':''}>Todas las aulas</option>`:''}
         ${grados.map(g=>`<option value="${esc(g)}" ${grado===g?'selected':''}>${esc(g)}</option>`).join('')}
       </select></div>
     <div class="field"><label>Período</label>
@@ -17576,7 +17834,7 @@ function renderCartasRecuperacion(){
 }
 function descargarCartasRecuperacion(soloK, vista){
   const grados = misGrados(currentUser);
-  const grado = (getPref('carGrado','') && grados.includes(getPref('carGrado',''))) ? getPref('carGrado','') : grados[0];
+  const grado = (getPref('carGrado','')==='*' && grados.length>1) ? '*' : ((getPref('carGrado','') && grados.includes(getPref('carGrado',''))) ? getPref('carGrado','') : grados[0]);
   const periodo = Number(getPref('carPeriodo', 1)) || 1;
   let asigSel = getPref('carMateria','');
   let cartas = cartasDeAula(grado, periodo, asigSel);
@@ -17619,7 +17877,7 @@ function descargarCartasRecuperacion(soloK, vista){
       <div class="p3">${q(cfg.tel)}<br>${q(cfg.correo)}</div>
     </div><div class="verde"></div></div>
   </div>`;
-  const titulo = soloK ? 'Carta de recuperación - ' + cartas[0].nombre : 'Cartas de recuperación ' + grado + ' - Período ' + periodo;
+  const titulo = soloK ? 'Carta de recuperación - ' + cartas[0].nombre : 'Cartas de recuperación ' + (grado==='*' ? 'todas las aulas' : grado) + ' - Período ' + periodo;
   const barra = vista ? '<div class="barra"><button onclick="window.print()">Imprimir / Guardar como PDF</button></div>' : '';
   const auto = vista ? '' : '<script>window.onload=function(){setTimeout(function(){window.print();},350);};<\/script>';
   const html = '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>' + q(titulo) + '</title><style>' +
@@ -18449,6 +18707,7 @@ function renderCalificaciones(){
     </div>`:''}
   </div>
 
+  ${asignaturasPosibles.length>0 ? renderCierreRecMini(grado, asignatura, periodo) : ''}
   ${asignaturasPosibles.length===0 ? `<div class="card"><p class="empty">No tienes asignaturas asignadas en esta aula.</p></div>` : `
   <div class="period-tabs">
     ${[1,2,3,4].map(p=>`<div class="period-tab ${periodo==p?'active':''}" onclick="setPref('califPeriodo', ${p})">Período ${p}</div>`).join('')}
