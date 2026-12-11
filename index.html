@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-11-1400">
+<meta name="app-version" content="2026-12-11-1430">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-11-1400';
+const APP_VERSION = '2026-12-11-1430';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -12561,11 +12561,9 @@ function renderCierreRecMini(grado, asigId, p){
     <p class="card-title" style="margin:0 0 6px;">🔓 Cierre de período y recuperación</p>
     <p class="nota-chica" style="margin:0 0 8px;">Cuando el período ${p} cierre, ¿a quiénes se les dejan abiertas las notas de esta materia para poner la recuperación?</p>
     <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
-      <select onchange="cierreElegir('${esc(grado)}','${esc(asigId)}',${p},this.value)" style="min-width:260px;">
-        <option value="ninguno" ${m==='ninguno'?'selected':''}>Ninguno (se bloquea todo)</option>
-        <option value="examen" ${m==='examen'?'selected':''}>Los que dejaron el examen (${ex})</option>
-        <option value="materia" ${m==='materia'?'selected':''}>Los que dejaron la materia (${ma})</option>
-      </select>
+      <div class="rep-opciones">
+        ${[['ninguno','Ninguno (se bloquea todo)'],['examen','Los que dejaron el examen ('+ex+')'],['materia','Los que dejaron la materia ('+ma+')']].map(o=>`<label class="check-chip" style="cursor:pointer; ${m===o[0]?'border-color:#14284B; background:#EEF3FB; font-weight:700;':''}"><input type="radio" name="cierre_mini" ${m===o[0]?'checked':''} onchange="cierreElegir('${esc(grado)}','${esc(asigId)}',${p},'${o[0]}'); this.closest('.rep-opciones').querySelectorAll('label').forEach(function(l){ var on=l.contains(this); l.style.borderColor=on?'#14284B':''; l.style.background=on?'#EEF3FB':''; l.style.fontWeight=on?'700':''; }, this)"> ${esc(o[1])}</label>`).join('')}
+      </div>
       <button class="btn btn-primary btn-sm" id="cierre_guardar" ${hay?'':'disabled'} onclick="cierreGuardar()">Guardar</button>
       <span id="cierre_aviso" class="nota-chica" style="margin:0; color:#7A5A1C; font-weight:600;">${hay?'⚠️ Tienes cambios sin guardar':''}</span>
     </div>
