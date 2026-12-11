@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-11-1430">
+<meta name="app-version" content="2026-12-11-1500">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-11-1430';
+const APP_VERSION = '2026-12-11-1500';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -2306,6 +2306,11 @@ function periodoCerrado(p){ const fin = periodoFinISO(p); return !!fin && hoyISO
    Se guarda en DB.cartasRecup.cierre = {'grado|asignatura|período': 'examen'|'materia'} */
 let _exencionActiva = false;
 function cierreRecClave(grado, asigId, p){ return grado+'|'+asigId+'|'+p; }
+/* Lo que el docente eligió de verdad: '' = todavía no eligió nada (se comporta como 'ninguno': se bloquea todo) */
+function cierreRecRaw(grado, asigId, p){
+  const m = (((DB.cartasRecup||{}).cierre)||{})[cierreRecClave(grado, asigId, p)];
+  return (m==='examen' || m==='materia' || m==='ninguno') ? m : '';
+}
 function cierreRecModo(grado, asigId, p){
   const m = (((DB.cartasRecup||{}).cierre)||{})[cierreRecClave(grado, asigId, p)];
   return (m==='examen' || m==='materia') ? m : 'ninguno';
@@ -12532,9 +12537,10 @@ function renderCierreRecCard(){
     </div>
     <div class="table-wrap"><table><thead><tr><th>Aula · Materia</th><th>Dejar abiertas las notas de…</th></tr></thead><tbody>
     ${filas.length===0?`<tr><td colspan="2" class="empty">Esta aula todavía no tiene materias.</td></tr>`:''}
-    ${filas.map(a=>{ const k = cierreRecClave(a.grado, a.asignaturaId, p); const m = (borr[k]!==undefined) ? borr[k] : cierreRecModo(a.grado, a.asignaturaId, p), c = cuentas(a.grado, a.asignaturaId);
+    ${filas.map(a=>{ const k = cierreRecClave(a.grado, a.asignaturaId, p); const m = (borr[k]!==undefined) ? borr[k] : cierreRecRaw(a.grado, a.asignaturaId, p), c = cuentas(a.grado, a.asignaturaId);
       return `<tr><td>${esc(a.grado)} · ${esc(nom(a.asignaturaId))}</td><td>
         <select onchange="cierreElegir('${esc(a.grado)}','${esc(a.asignaturaId)}',${p},this.value)">
+          <option value="" ${m===''?'selected':''}>Sin elegir (se bloquea todo)</option>
           <option value="ninguno" ${m==='ninguno'?'selected':''}>Ninguno (se bloquea todo)</option>
           <option value="examen" ${m==='examen'?'selected':''}>Los que dejaron el examen (${c.ex})</option>
           <option value="materia" ${m==='materia'?'selected':''}>Los que dejaron la materia (${c.ma})</option>
@@ -12553,7 +12559,7 @@ function renderCierreRecMini(grado, asigId, p){
   if(!isAdmin(currentUser) && !(currentUser.asignaciones||[]).some(a=>a.grado===grado && a.asignaturaId===asigId)) return '';
   const k = cierreRecClave(grado, asigId, p);
   const borr = (viewState.cierreBorr && viewState.cierreBorr.p===p) ? viewState.cierreBorr.v : {};
-  const m = (borr[k]!==undefined) ? borr[k] : cierreRecModo(grado, asigId, p);
+  const m = (borr[k]!==undefined) ? borr[k] : cierreRecRaw(grado, asigId, p);
   let ex = 0, ma = 0;
   estudiantesDelGrado(grado, p).forEach(e=>{ const d = cierreDejo(e, asigId, p); if(d.examen) ex++; if(d.materia) ma++; });
   const hay = Object.keys(borr).length>0;
@@ -12573,7 +12579,7 @@ function cierreCambiarPeriodo(p){ viewState.cierreBorr = null; setPref('cierrePe
 function cierreElegir(grado, asigId, p, valor){
   if(!viewState.cierreBorr || viewState.cierreBorr.p!==p) viewState.cierreBorr = {p:p, v:{}};
   const k = cierreRecClave(grado, asigId, p);
-  if(valor === cierreRecModo(grado, asigId, p)) delete viewState.cierreBorr.v[k]; else viewState.cierreBorr.v[k] = valor;
+  if(valor === cierreRecRaw(grado, asigId, p)) delete viewState.cierreBorr.v[k]; else viewState.cierreBorr.v[k] = valor;
   const hay = Object.keys(viewState.cierreBorr.v).length>0;
   const b = document.getElementById('cierre_guardar'), a = document.getElementById('cierre_aviso');
   if(b) b.disabled = !hay;
@@ -12587,7 +12593,7 @@ function cierreGuardar(){
   try{
     commit(d=>{
       d.cartasRecup = d.cartasRecup || {}; d.cartasRecup.cierre = d.cartasRecup.cierre || {};
-      cambios.forEach(c=>{ if(c.valor==='examen' || c.valor==='materia') d.cartasRecup.cierre[c.k] = c.valor; else delete d.cartasRecup.cierre[c.k]; });
+      cambios.forEach(c=>{ if(c.valor==='examen' || c.valor==='materia' || c.valor==='ninguno') d.cartasRecup.cierre[c.k] = c.valor; else delete d.cartasRecup.cierre[c.k]; });
     });
     try{ registrar('Cierre de período', 'Período ' + B.p + ' · ' + det.join('; ')); }catch(e){}
   } finally { _exencionActiva = false; }
