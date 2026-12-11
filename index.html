@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-10-1440">
+<meta name="app-version" content="2026-12-11-1000">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-10-1440';
+const APP_VERSION = '2026-12-11-1000';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1318,6 +1318,9 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
+  {v:'2026-12-11-1000', items:[
+    {t:'Cierre de período y recuperación', x:'En el Panel principal ahora puedes elegir, por aula y materia, a quiénes les dejas abiertas las notas cuando el período cierra: a los que dejaron el examen o a los que dejaron la materia. Así puedes poner la recuperación. En Cartas de recuperación también puedes elegir qué cartas mostrar: por examen o por materia.', panel:'panel', para:'todos'}
+  ]},
   {v:'2026-12-08-1300', items:[
     {t:'Descargar período con PDF', x:'Al descargar un período ahora puedes incluir también los PDF de calificaciones, conducta, reportes, asistencia y boletas, todo junto en un solo .zip con el Excel. Si prefieres solo el Excel, desmarca la casilla.', panel:'panel', para:'todos'}
   ]},
@@ -2293,6 +2296,39 @@ function periodoFinISO(p){
   return '';
 }
 function periodoCerrado(p){ const fin = periodoFinISO(p); return !!fin && hoyISO() > fin; }
+/* ===== Cierre de período con recuperación =====
+   El docente elige, por aula/materia/período, a quién le deja abiertas las notas cuando el período cierra:
+   'ninguno' (se bloquea todo, como siempre), 'examen' (quienes dejaron el examen) o 'materia' (quienes dejaron la materia).
+   Se guarda en DB.cartasRecup.cierre = {'grado|asignatura|período': 'examen'|'materia'} */
+let _exencionActiva = false;
+function cierreRecClave(grado, asigId, p){ return grado+'|'+asigId+'|'+p; }
+function cierreRecModo(grado, asigId, p){
+  const m = (((DB.cartasRecup||{}).cierre)||{})[cierreRecClave(grado, asigId, p)];
+  return (m==='examen' || m==='materia') ? m : 'ninguno';
+}
+/* Promedio del período sin contar la recuperación del examen (así "dejó la materia" no cambia al poner la recuperación) */
+function promSinRecuperacion(estId, asigId, p, grado){
+  const k = estId+'|'+asigId+'|'+p+'|'+claveRecuperacion('examen');
+  const tenia = Object.prototype.hasOwnProperty.call(DB.calificaciones, k), antes = DB.calificaciones[k];
+  delete DB.calificaciones[k];
+  try{ return periodInfo(estId, asigId, p, grado).valor; }
+  finally{ if(tenia) DB.calificaciones[k] = antes; }
+}
+function cierreDejo(est, asigId, p){
+  const exam = getComp(est.id, asigId, p, 'examen');
+  if(exam===undefined || exam===null || isNaN(exam)) return {examen:false, materia:false};
+  const um = crConfig().umbral;
+  const prom = promSinRecuperacion(est.id, asigId, p, est.grado);
+  return {examen: Math.round(exam) < um, materia: prom!==null && Math.round(prom) < um};
+}
+function cierreExento(estId, asigId, p){
+  try{
+    const e = (DB.estudiantes||[]).find(x=>x.id===estId); if(!e) return false;
+    const m = cierreRecModo(e.grado, asigId, p); if(m==='ninguno') return false;
+    const d = cierreDejo(e, asigId, p);
+    return m==='examen' ? d.examen : d.materia;
+  }catch(x){ return false; }
+}
 function periodoVistaActual(){
   if(currentView==='hojas') return {p: Number(getPref('hojaPeriodo',1))||1, tipo:'hojas'};
   if(currentView==='calificaciones') return {p: Number(getPref('califPeriodo',1))||1, tipo:'calificaciones'};
@@ -2307,6 +2343,7 @@ function pmodVigente(u, p, tipo){
 /* Devuelve {p,tipo} si lo que se está editando ahora está bloqueado para esta persona */
 function bloqueoPeriodo(){
   if(!currentUser || sesionEstudiante || isAdmin(currentUser)) return null;
+  if(_exencionActiva) return null;
   const v = periodoVistaActual(); if(!v) return null;
   if(v.tipo==='asistencia' && esRegAcademico(currentUser)) return null;
   if(!periodoCerrado(v.p)) return null;
@@ -2438,9 +2475,17 @@ function renderModalCerradoRojo(){
 /* Desactiva las casillas de la tabla cuando el período está bloqueado (el bloqueo real está en commit) */
 function bloquearCamposPeriodo(){
   if(!bloqueoPeriodo()) return;
-  document.querySelectorAll('#app .main table input, #app .main table textarea, #app .main table select, #app .main .cond-input, #app .main .score-input, #app .main .hj-m input, #app .main .hj-m textarea, #app .main .hj-m select, #app .main .hj-crit, #app .main .hj-peso-m').forEach(el=>{ el.disabled = true; el.style.opacity = '.6'; });
+  document.querySelectorAll('#app .main table input, #app .main table textarea, #app .main table select, #app .main .cond-input, #app .main .score-input, #app .main .hj-m input, #app .main .hj-m textarea, #app .main .hj-m select, #app .main .hj-crit, #app .main .hj-peso-m').forEach(el=>{ if(cierreCampoAbierto(el)) return; el.disabled = true; el.style.opacity = '.6'; });
 }
 
+/* Una casilla de nota/estado de un estudiante que dejó examen o materia (según lo que eligió el docente) sigue abierta */
+function cierreCampoAbierto(el){
+  try{
+    const v = periodoVistaActual(); if(!v || v.tipo!=='calificaciones') return false;
+    const m = /\('([^']+)','([^']+)',(\d+)/.exec(el.getAttribute('onchange')||'');
+    return !!m && cierreExento(m[1], m[2], Number(m[3]));
+  }catch(x){ return false; }
+}
 function commitPermitido(){
   if(!esRegAcademico(currentUser)) return true;
   const st = String((new Error()).stack || '');
@@ -3962,7 +4007,8 @@ function combinarDocs(local, nube, preferirNube){
     cartasRecup: {
       config: Object.assign({}, (local.cartasRecup||{}).config||{}, (nube.cartasRecup||{}).config||{}),
       fechas: Object.assign({}, (local.cartasRecup||{}).fechas||{}, (nube.cartasRecup||{}).fechas||{}),
-      textos: Object.assign({}, (local.cartasRecup||{}).textos||{}, (nube.cartasRecup||{}).textos||{})
+      textos: Object.assign({}, (local.cartasRecup||{}).textos||{}, (nube.cartasRecup||{}).textos||{}),
+      cierre: Object.assign({}, (local.cartasRecup||{}).cierre||{}, (nube.cartasRecup||{}).cierre||{})
     },
     caract: {
       datos: Object.assign({}, (local.caract||{}).datos||{}, (nube.caract||{}).datos||{}),
@@ -4624,6 +4670,10 @@ function getEstado(estId, asigId, periodo, actId){
   return DB.estados[estId+'|'+asigId+'|'+periodo+'|'+actId] || '';
 }
 function setEstado(estId, asigId, periodo, actId, valor){
+  _exencionActiva = cierreExento(estId, asigId, periodo);
+  try{ return setEstado_(estId, asigId, periodo, actId, valor); } finally{ _exencionActiva = false; }
+}
+function setEstado_(estId, asigId, periodo, actId, valor){
   try{
     const e = (DB.estudiantes||[]).find(x=>x.id===estId) || {};
     const asigN = (DB.asignaturas.find(a=>a.id===asigId)||{}).nombre || '';
@@ -4640,6 +4690,10 @@ function getObs(estId, asigId, periodo, comp){
   return DB.observaciones[estId+'|'+asigId+'|'+periodo+'|'+comp] || '';
 }
 function setObs(estId, asigId, periodo, comp, texto){
+  _exencionActiva = cierreExento(estId, asigId, periodo);
+  try{ return setObs_(estId, asigId, periodo, comp, texto); } finally{ _exencionActiva = false; }
+}
+function setObs_(estId, asigId, periodo, comp, texto){
   const k = estId+'|'+asigId+'|'+periodo+'|'+comp;
   const limpio = (texto||'').trim();
   commit(doc=>{
@@ -12210,6 +12264,44 @@ function renderMensajesNuevos(){
   return `<div class="pn-sec">Mensajes nuevos</div>${ms.map(m=>`<div class="pn-msg"><div style="flex:1;min-width:0">${m.icono} <b>${esc(m.titulo)}</b>${esc(m.resto)}<span class="pn-sub">${esc(m.sub)}</span></div>
     <button class="btn btn-sm" onclick="mensajeEnterado('${esc(m.key)}')">✓ ${m.tipo==='asis' ? 'Aceptar' : textoEnterado(currentUser)}</button>${m.tipo==='asis' ? '' : `<button class="btn btn-sm btn-primary" onclick="mensajeVer('${esc(m.key)}','${esc(m.rid)}')">Ver reporte</button>`}</div>`).join('')}`;
 }
+/* ---- Cierre de período: a quién se le dejan abiertas las notas ---- */
+function renderCierreRecCard(){
+  if(!currentUser || sesionEstudiante || isAdmin(currentUser)) return '';
+  const filas = [], vistos = {};
+  (currentUser.asignaciones||[]).forEach(a=>{ const k = a.grado+'|'+a.asignaturaId; if(!vistos[k]){ vistos[k] = 1; filas.push(a); } });
+  if(!filas.length) return '';
+  const p = Number(getPref('cierrePer', 0)) || condPeriodoActual();
+  const nom = id => (DB.asignaturas.find(x=>x.id===id)||{}).nombre || '';
+  const cuentas = (g, aid) => {
+    let ex = 0, ma = 0;
+    estudiantesDelGrado(g, p).forEach(e=>{ const d = cierreDejo(e, aid, p); if(d.examen) ex++; if(d.materia) ma++; });
+    return {ex, ma};
+  };
+  return `<div class="card" style="margin-bottom:12px"><h3 style="margin:0 0 6px;font-size:16px">🔓 Cierre de período y recuperación</h3>
+    <p class="nota-chica" style="margin:0 0 10px;">Cuando un período cierra, las notas se bloquean. Aquí eliges a quiénes les dejas abiertas las notas de tu materia para poner la recuperación: a quienes dejaron el examen o a quienes dejaron la materia.</p>
+    <div class="field" style="max-width:220px;"><label>Período</label>
+      <select onchange="setPref('cierrePer', Number(this.value))">${[1,2,3,4].map(x=>`<option value="${x}" ${p===x?'selected':''}>Período ${x}${periodoCerrado(x)?' (cerrado)':''}</option>`).join('')}</select></div>
+    <div class="table-wrap"><table><thead><tr><th>Aula · Materia</th><th>Dejar abiertas las notas de…</th></tr></thead><tbody>
+    ${filas.map(a=>{ const m = cierreRecModo(a.grado, a.asignaturaId, p), c = cuentas(a.grado, a.asignaturaId);
+      return `<tr><td>${esc(a.grado)} · ${esc(nom(a.asignaturaId))}</td><td>
+        <select onchange="setCierreRec('${esc(a.grado)}','${esc(a.asignaturaId)}',${p},this.value)">
+          <option value="ninguno" ${m==='ninguno'?'selected':''}>Ninguno (se bloquea todo)</option>
+          <option value="examen" ${m==='examen'?'selected':''}>Los que dejaron el examen (${c.ex})</option>
+          <option value="materia" ${m==='materia'?'selected':''}>Los que dejaron la materia (${c.ma})</option>
+        </select></td></tr>`; }).join('')}
+    </tbody></table></div>
+    <p class="nota-chica" style="margin:8px 0 0;">Se les dejan abiertas todas las notas de esa materia en ese período. Las de los demás estudiantes se bloquean como siempre.</p>
+  </div>`;
+}
+function setCierreRec(grado, asigId, p, valor){
+  const k = cierreRecClave(grado, asigId, p);
+  commit(d=>{
+    d.cartasRecup = d.cartasRecup || {}; d.cartasRecup.cierre = d.cartasRecup.cierre || {};
+    if(valor==='examen' || valor==='materia') d.cartasRecup.cierre[k] = valor; else delete d.cartasRecup.cierre[k];
+  });
+  try{ registrar('Cierre de período', 'Período ' + p + ' · ' + grado + ' · ' + ((DB.asignaturas.find(x=>x.id===asigId)||{}).nombre||'') + ': ' + (valor==='examen' ? 'deja abiertas las notas de quienes dejaron el examen' : (valor==='materia' ? 'deja abiertas las notas de quienes dejaron la materia' : 'se bloquea todo'))); }catch(e){}
+  render();
+}
 /* ---- Horarios: elegir grado o docente ---- */
 function horEsDocente(t){ const c = String((t&&t.cargo)||'').trim().toLowerCase(); return !!t && t.tipo==='docente' && !t.regAcademico && (c===''||c==='docente'); }
 function renderHorariosCard(){
@@ -12320,7 +12412,7 @@ function renderPanel(){
   if(tab==='resumen'){
     cuerpo = fila + avisoConectar + (adm
       ? asisTarjetaSolic() + renderPmodAdmin() + renderEnviarAviso() + filaDos + renderHorariosCard() + renderAprobarBienvenidas()
-      : renderMensajesNuevos().replace('class="pn-sec"','class="pn-sec" style="margin-top:0"') + renderEnviarAviso() + filaDos + renderHorariosCard());
+      : renderMensajesNuevos().replace('class="pn-sec"','class="pn-sec" style="margin-top:0"') + renderEnviarAviso() + filaDos + renderCierreRecCard() + renderHorariosCard());
   }else if(tab==='aulas') cuerpo = aulas + asigs + renderVistaEstudianteCard();
   else if(tab==='seguridad') cuerpo = renderControlPausa() + renderCopiasSeguridad() + renderSeguridadAcceso() + renderRegistroTerminos() + renderRegistroAccesos();
   else if(tab==='vista') cuerpo = renderVistaPrevia() + renderVistaEstudianteCard();
@@ -17373,6 +17465,9 @@ function cartasDeAula(grado, periodo, asigFiltro){
   const out = [];
   ests.forEach(e=>asigs.forEach(a=>{
     const c = calcularCarta(e, grado, a, periodo);
+    const crit = getPref('carCriterio','todas');
+    if(c && crit==='examen' && !c.reprobExam) return;
+    if(c && crit==='materia' && !c.reprobProm) return;
     if(c) out.push(crAplicarTextos(c));
   }));
   return out;
@@ -17445,6 +17540,12 @@ function renderCartasRecuperacion(){
       <select onchange="setPref('carMateria', this.value)">
         <option value="">Todas las que me corresponden</option>
         ${asigs.map(a=>`<option value="${esc(a.id)}" ${asigSel===a.id?'selected':''}>${esc(a.nombre)}</option>`).join('')}
+      </select></div>
+    <div class="field"><label>Mostrar cartas de</label>
+      <select onchange="setPref('carCriterio', this.value)">
+        <option value="todas" ${getPref('carCriterio','todas')==='todas'?'selected':''}>Todas (examen o materia)</option>
+        <option value="examen" ${getPref('carCriterio','todas')==='examen'?'selected':''}>Los que dejaron el examen</option>
+        <option value="materia" ${getPref('carCriterio','todas')==='materia'?'selected':''}>Los que dejaron la materia</option>
       </select></div>
     <button class="btn" ${cartas.length?'':'disabled'} onclick="descargarCartasRecuperacion('', true)">Visualizar todas</button>
     <button class="btn btn-primary" ${cartas.length?'':'disabled'} onclick="descargarCartasRecuperacion()">Descargar todas en PDF (${cartas.length})</button>
@@ -18281,15 +18382,24 @@ function renderCalifApreciativa(ctx){
   </div>
   <p class="nota-chica">Mientras no se ponga la nota de ${esc(asig.nombre)}, la nota de ${esc(principal?principal.nombre:'la materia principal')} se calcula siempre con el ${100-peso}%; al ingresarla, se suma el ${peso}%.</p>`;
 }
+/* Las materias que da la persona van primero (en el orden en que se las asignaron); después, las demás del aula */
+function materiasPropiasPrimero(lista, grado){
+  const mias = ((currentUser && currentUser.asignaciones) || []).filter(a=>a.grado===grado).map(a=>a.asignaturaId);
+  if(!mias.length) return lista;
+  const propias = [], otras = lista.filter(s=>mias.indexOf(s.id)<0);
+  mias.forEach(id=>{ const s = lista.find(x=>x.id===id); if(s && propias.indexOf(s)<0) propias.push(s); });
+  return propias.concat(otras);
+}
 function renderCalificaciones(){
   const gradosVisibles = misGrados(currentUser);
   if(gradosVisibles.length===0){
     return `<div class="page-head"><p class="page-eyebrow">Evaluación</p><h1 class="page-title">Calificaciones</h1><p class="page-desc">No tienes grados ni asignaturas asignadas todavía. Contacta a Dirección o Coordinación académica.</p></div>`;
   }
-  const grado = getPref('califGrado', gradosVisibles[0]);
-  const asignaturasPosibles = isAdmin(currentUser) || esOrientador(currentUser, grado)
+  const gradoInicial = gradosVisibles.find(g=>(currentUser.asignaciones||[]).some(a=>a.grado===g)) || gradosVisibles[0];
+  const grado = getPref('califGrado', gradoInicial);
+  const asignaturasPosibles = materiasPropiasPrimero(isAdmin(currentUser) || esOrientador(currentUser, grado)
     ? asignaturasDeGrado(grado, true)
-    : asignaturasDeGrado(grado, true).filter(s=>currentUser.asignaciones.some(a=>a.grado===grado && a.asignaturaId===s.id));
+    : asignaturasDeGrado(grado, true).filter(s=>currentUser.asignaciones.some(a=>a.grado===grado && a.asignaturaId===s.id)), grado);
   const asignatura = getPref('califAsig','') && asignaturasPosibles.some(s=>s.id===getPref('califAsig','')) ? getPref('califAsig','') : (asignaturasPosibles[0] ? asignaturasPosibles[0].id : '');
   const periodo = Number(getPref('califPeriodo',1)) || 1;
   const puedeEditar = asignatura && puedeEditarNotasEn(currentUser, grado, asignatura, periodo);
@@ -19248,7 +19358,11 @@ function bitNotaCambio(estId, asigId, periodo, comp, v){
   const nom = bitNombreComp(comp, e.grado, asigId, periodo);
   bitDet('Calificaciones', estId+'|'+asigId+'|'+periodo, (e.nombre||'Estudiante') + ' · ' + asig + ' · ' + (e.grado||'') + ' (P' + periodo + ')', 'n|'+comp, v===null ? (nom + ' borrada') : (nom + ' = ' + v));
 }
-async function updateComp(estId, asigId, periodo, comp, value){
+function updateComp(estId, asigId, periodo, comp, value){
+  _exencionActiva = cierreExento(estId, asigId, periodo);
+  try{ return updateComp_(estId, asigId, periodo, comp, value); } finally{ _exencionActiva = false; }
+}
+async function updateComp_(estId, asigId, periodo, comp, value){
   if(notaProtegida(currentUser, estId, asigId, periodo, comp)){ showToast('Esa nota la puso el docente anterior: solo Dirección o el orientador pueden cambiarla.'); render(); return; }
   const limpio = String(value).trim().replace(',', '.');
   if(limpio !== '' && !/^\d{1,3}(\.\d+)?$/.test(limpio)){
