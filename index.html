@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-12-1730">
+<meta name="app-version" content="2026-12-12-1930">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-12-1730';
+const APP_VERSION = '2026-12-12-1930';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -2300,6 +2300,17 @@ function periodoFinISO(p){
   return '';
 }
 function periodoCerrado(p){ const fin = periodoFinISO(p); return !!fin && hoyISO() > fin; }
+/* Cierre anticipado: si el docente eligió una de las 3 opciones de "Cierre de período y recuperación" para esta aula·materia·período,
+   queda cerrado para él aunque el período no haya terminado. "Sin selección" = sigue el calendario normal. */
+function ctxGradoAsigVista(v){
+  try{
+    if(v.tipo==='hojas'){ const c = contextoHoja(); return c && c.asigId ? {grado:c.grado, asigId:c.asigId} : null; }
+    if(v.tipo==='calificaciones'){ const c = window._notasCtx; return c && c.asigId && c.periodo===v.p ? {grado:c.grado, asigId:c.asigId} : null; }
+  }catch(e){}
+  return null;
+}
+function cierreAnticipadoVista(v){ const g = ctxGradoAsigVista(v); return !!g && cierreRecRaw(g.grado, g.asigId, v.p)!==''; }
+function periodoCerradoVista(v){ return periodoCerrado(v.p) || cierreAnticipadoVista(v); }
 /* ===== Cierre de período con recuperación =====
    El docente elige, por aula/materia/período, a quién le deja abiertas las notas cuando el período cierra:
    'ninguno' (se bloquea todo, como siempre), 'examen' (quienes dejaron el examen) o 'materia' (quienes dejaron la materia).
@@ -2372,7 +2383,7 @@ function bloqueoPeriodo(){
   if(_exencionActiva) return null;
   const v = periodoVistaActual(); if(!v) return null;
   if(v.tipo==='asistencia' && esRegAcademico(currentUser)) return null;
-  if(!periodoCerrado(v.p)) return null;
+  if(!periodoCerradoVista(v)) return null;
   if(pmodVigente(currentUser, v.p, v.tipo)) return null;
   return v;
 }
@@ -2407,7 +2418,10 @@ function pmodEstadoPill(x){
 }
 function renderAvisoPeriodoCerrado(){
   const v = periodoVistaActual(); if(!v || !currentUser || sesionEstudiante) return '';
-  if(!periodoCerrado(v.p)) return '';
+  if(!periodoCerrado(v.p)){
+    if(isAdmin(currentUser) || !cierreAnticipadoVista(v)) return '';
+    return `<div class="card" style="margin-bottom:14px; border:1.5px solid #9DB4DC; background:#EEF3FB;"><p style="margin:0; font-size:14px;">🔒 <b>Esta materia ya está cerrada en el Período ${v.p}</b> (usted eligió una opción de "Cierre de período y recuperación"). Solo siguen abiertas las notas de los estudiantes que dejó habilitados. Para volver a abrirla, elija <b>"Sin selección"</b> en ese cuadro y guarde.</p></div>`;
+  }
   const fin = periodoFinISO(v.p);
   const finTxt = asisFechaCorta(fin);
   if(isAdmin(currentUser)){
@@ -2575,7 +2589,7 @@ async function flush(){
     /* Si hubo notas/hojas escritas en un panel de "Guardar cambios", este guardado deja constancia en la Bitácora */
     if(_sgPend && currentUser && !sesionEstudiante){
       try{
-        const gl = { ts:new Date().toISOString(), userId:currentUser.id, nombre:currentUser.nombre, accion:'Guardado', detalle:'Guardó los cambios (notas y hojas pendientes)' };
+        const gl = { ts:new Date().toISOString(), userId:currentUser.id, nombre:currentUser.nombre, accion:'Guardado', detalle:sgDetalleGuardado() };
         if(esPropietario(currentUser) && !propEnVistaDocente(currentUser)) gl.propietario = true;
         base.bitacora = base.bitacora || []; base.bitacora.push(gl); bitRecortar(base);
       }catch(e){}
@@ -2590,7 +2604,7 @@ async function flush(){
     nuevosDurante.forEach(m=>{ try{ m(base); }catch(e){ console.error('reaplicar', e); } });
     adoptarDoc(base);
     pendientes = nuevosDurante;
-    if(pendientes.length===0){ bitLiberar(); _sgPend = false; }
+    if(pendientes.length===0){ bitLiberar(); _sgPend = false; _sgLista.clear(); }
     intentosFallidos = 0;
     exito = true;
   }catch(e){
@@ -4378,11 +4392,28 @@ function nombreComoDocente(){
    misma, ya con sesión iniciada, puede cambiar su propia contraseña. */
 function esPropietario(u){ return !!(u && (u.tipo === 'propietaria' || u.tipo === 'propietario')); }
 function isDireccion(u){ return u && (u.dominio === 'direccion' || esPropietario(u)); }
+/* Coordinador(a) de Inglés: cuenta de docente (sin acceso total) que ve y edita Inglés (y su complemento, como Speaking) en todas las aulas.
+   Su aula de orientación sigue funcionando como siempre (ve todas las materias de esa aula). */
+function esAsigIngles(id){
+  const a = DB.asignaturas.find(x=>x.id===id); if(!a) return false;
+  if(a.complementoDe) return esAsigIngles(a.complementoDe);
+  const n = String(a.nombre||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  return /ingles|english/.test(n);
+}
+function asignacionesDe(u){
+  const base = (u && u.asignaciones) || [];
+  if(!u || !u.coordIngles || isAdmin(u)) return base;
+  const extra = [];
+  (DB.config.grados||[]).forEach(g=>asignaturasDeGrado(g, true).forEach(a=>{
+    if(esAsigIngles(a.id) && !base.some(x=>x.grado===g && x.asignaturaId===a.id)) extra.push({grado:g, asignaturaId:a.id, _coord:true});
+  }));
+  return base.concat(extra);
+}
 function canAccessGrado(u, grado){
   if(!u) return false;
   if(isAdmin(u)) return true;
   if(esOrientador(u, grado)) return true;
-  return u.asignaciones.some(a=>a.grado===grado);
+  return asignacionesDe(u).some(a=>a.grado===grado);
 }
 function canEditGrades(u, grado, asignaturaId){
   if(!u) return false;
@@ -4390,7 +4421,7 @@ function canEditGrades(u, grado, asignaturaId){
   if(isAdmin(u)) return true;
   if(u.soloLectura) return false;
   if(esOrientador(u, grado)) return true;
-  return u.asignaciones.some(a=>a.grado===grado && a.asignaturaId===asignaturaId);
+  return asignacionesDe(u).some(a=>a.grado===grado && a.asignaturaId===asignaturaId);
 }
 /* Protección de notas del docente anterior: si a la asignación de un docente se le activó "proteger las notas que ya estaban",
    no puede cambiar ni borrar una nota que ya existía antes de esa fecha (o cuya fecha no se conoce). Las casillas vacías sí las puede llenar,
@@ -4424,7 +4455,7 @@ function canEditTeacherAccount(u, target){
 }
 function misGrados(u){
   if(tieneAlcanceTotal(u)) return DB.config.grados.slice();
-  const set = new Set(u.asignaciones.map(a=>a.grado));
+  const set = new Set(asignacionesDe(u).map(a=>a.grado));
   orientacionesDe(u).forEach(g=>set.add(g));
   parvGradosPropios(u).forEach(g=>set.add(g));
   return DB.config.grados.filter(g=>set.has(g));
@@ -4436,7 +4467,7 @@ function asignaturasVisibles(grado, u){
   const todas = asignaturasDeGrado(grado);
   if(!u) return [];
   if(tieneAlcanceTotal(u) || esOrientador(u, grado)) return todas;
-  return todas.filter(a=>(u.asignaciones||[]).some(x=>x.grado===grado && x.asignaturaId===a.id));
+  return todas.filter(a=>asignacionesDe(u).some(x=>x.grado===grado && x.asignaturaId===a.id));
 }
 function verGradoCompleto(grado, u){
   u = u || currentUser;
@@ -4802,7 +4833,7 @@ function listaTareas(filtro){
     asignaturasDeGrado(est.grado).forEach(asig=>{
       if(filtro.asigId && asig.id !== filtro.asigId) return;
       if(!isAdmin(currentUser) && !esOrientador(currentUser, est.grado) &&
-         !currentUser.asignaciones.some(a=>a.grado===est.grado && a.asignaturaId===asig.id)) return;
+         !asignacionesDe(currentUser).some(a=>a.grado===est.grado && a.asignaturaId===asig.id)) return;
       for(let p=1; p<=4; p++){
         if(filtro.periodo && Number(filtro.periodo) !== p) continue;
         const acts = getActividades(est.grado, asig.id, p);   // los nombres cambian por período
@@ -7589,7 +7620,7 @@ function navAllowed(id){
   if(id==='bitacora') return canManageAcademicData(currentUser);
   if(id==='personalizar') return !esRegAcademico(currentUser) && (canManageAcademicData(currentUser) || puedePersonalizarMensajes(currentUser));
   if(id==='docentes') return canManageAcademicData(currentUser);
-  if(id==='seguimiento') return verSeguimientoTodos(currentUser) || (!sesionEstudiante && ((currentUser.asignaciones||[]).length>0 || propEnVistaDocente(currentUser)));   // cada docente ve solo el suyo
+  if(id==='seguimiento') return verSeguimientoTodos(currentUser) || (!sesionEstudiante && (asignacionesDe(currentUser).length>0 || propEnVistaDocente(currentUser)));   // cada docente ve solo el suyo
   if(id==='estudiantes') return false;   // Estudiantes se ve dentro del Panel principal
   if(id==='boletas' && gradosBoleta(currentUser).length===0) return false;   // solo Dirección y orientadores
   if(PANELES.some(p=>p.id===id)) return puedeVerPanel(currentUser, id);
@@ -7674,7 +7705,8 @@ function renderView(){
     <div class="btn-row" style="margin-bottom:14px;">
       <button class="btn btn-sm" onclick="volverAtras()">← Volver</button>
     </div>` : '';
-  return botonVolver + renderAvisoPeriodoCerrado() + renderViewInterno();
+  const _cuerpoVista = renderViewInterno();
+  return botonVolver + renderAvisoPeriodoCerrado() + _cuerpoVista;
 }
 function volverAtras(){
   if(historialNav.length === 0) return;
@@ -11720,6 +11752,15 @@ function bitRecortar(doc){
 /* Saca lo pendiente de la memoria (para ponerlo dentro de un guardado). Se pone dentro del cambio con bitPoner, que se puede repetir sin duplicar */
 /* Las líneas de notas/hojas escritas en un panel de "Guardar cambios" esperan: solo salen a la Bitácora cuando esos cambios ya se guardaron de verdad */
 let _sgPend = false;
+const _sgLista = new Map();   /* líneas de Bitácora escritas en paneles de "Guardar cambios", para detallar qué se guardó */
+function sgDetalleGuardado(){
+  try{
+    const lis = Array.from(_sgLista.values()).map(l=>bitCorto(l.detalle, 170)).filter(Boolean);
+    if(!lis.length) return 'Guardó los cambios (notas y hojas pendientes)';
+    const MAX = 12;
+    return 'Guardó los cambios: ' + lis.slice(0, MAX).join(' | ') + (lis.length>MAX ? ' | y ' + (lis.length-MAX) + ' más' : '');
+  }catch(e){ return 'Guardó los cambios (notas y hojas pendientes)'; }
+}
 const _bitEsp = new Set();
 function bitTomar(){
   const toma = [], queda = [], detQ = {};
@@ -11756,7 +11797,7 @@ function bitDet(accion, clave, encabezado, itemKey, itemTxt){
     if(!b.items.has(itemKey) && _ses) _ses.cambios++;
     b.items.delete(itemKey); b.items.set(itemKey, itemTxt);
     /* en paneles de "Guardar cambios": la línea sale ya, marcada; la Bitácora dice si después se guardó o no */
-    try{ if(esVistaGuardadoManual()){ b.linea.sg = new Date().toISOString(); _sgPend = true; } }catch(e){}
+    try{ if(esVistaGuardadoManual()){ b.linea.sg = new Date().toISOString(); _sgPend = true; _sgLista.set(k, b.linea); } }catch(e){}
     const arr = Array.from(b.items.values());
     b.linea.detalle = b.enc + ': ' + arr.slice(-40).join('; ') + (arr.length>40 ? ' (y '+(arr.length-40)+' más antes)' : '');
   }catch(e){}
@@ -12536,7 +12577,7 @@ function renderCierreRecCard(){
     filas = asignaturasDeGrado(gradoSel).map(a=>({grado:gradoSel, asignaturaId:a.id}));
   }else{
     const vistos = {};
-    (currentUser.asignaciones||[]).forEach(a=>{ const k = a.grado+'|'+a.asignaturaId; if(!vistos[k]){ vistos[k] = 1; filas.push(a); } });
+    asignacionesDe(currentUser).forEach(a=>{ const k = a.grado+'|'+a.asignaturaId; if(!vistos[k]){ vistos[k] = 1; filas.push(a); } });
     if(!filas.length) return '';
   }
   const borr = (viewState.cierreBorr && viewState.cierreBorr.p===p) ? viewState.cierreBorr.v : {};
@@ -12547,19 +12588,19 @@ function renderCierreRecCard(){
     return {ex, ma};
   };
   return `<div class="card" id="cierre_card" style="margin-bottom:12px"><h3 style="margin:0 0 6px;font-size:16px">🔓 Cierre de período y recuperación</h3>
-    <p class="nota-chica" style="margin:0 0 10px;">Cuando un período cierra, las notas se bloquean. Aquí se elige, por aula y materia, a quiénes se les dejan abiertas las notas para poner la recuperación: a quienes dejaron el examen o a quienes dejaron la materia.${adm?' Como tienes acceso total, puedes elegirlo para cualquier docente.':''}</p>
+    <p class="nota-chica" style="margin:0 0 10px;">Al elegir una de las 3 opciones, esa materia se <b>cierra en el período aunque no haya terminado</b>, y se dejan abiertas las notas de quienes elijas para poner la recuperación. "Sin selección" = sigue el calendario normal.</p>
     <div style="display:flex; gap:12px; flex-wrap:wrap;">
     <div class="field" style="max-width:220px;"><label>Período</label>
       <select onchange="cierreCambiarPeriodo(Number(this.value))">${[1,2,3,4].map(x=>`<option value="${x}" ${p===x?'selected':''}>Período ${x}${periodoCerrado(x)?' (cerrado)':''}</option>`).join('')}</select></div>
     ${adm?`<div class="field" style="max-width:240px;"><label>Aula</label>
       <select onchange="viewState.cierreBorr=null; setPref('cierreGrado', this.value)">${((DB.config&&DB.config.grados)||[]).map(g=>`<option value="${esc(g)}" ${gradoSel===g?'selected':''}>${esc(g)}</option>`).join('')}</select></div>`:''}
     </div>
-    <div class="table-wrap"><table><thead><tr><th>Aula · Materia</th><th>Dejar abiertas las notas de…</th></tr></thead><tbody>
+    <div class="table-wrap"><table><thead><tr><th>Aula · Materia</th><th>Cerrar y dejar abiertas las notas de…</th></tr></thead><tbody>
     ${filas.length===0?`<tr><td colspan="2" class="empty">Esta aula todavía no tiene materias.</td></tr>`:''}
     ${filas.map(a=>{ const k = cierreRecClave(a.grado, a.asignaturaId, p); const m = (borr[k]!==undefined) ? borr[k] : cierreRecRaw(a.grado, a.asignaturaId, p), c = cuentas(a.grado, a.asignaturaId);
       return `<tr><td>${esc(a.grado)} · ${esc(nom(a.asignaturaId))}</td><td>
         <select onchange="cierreElegir('${esc(a.grado)}','${esc(a.asignaturaId)}',${p},this.value)">
-          <option value="" ${m===''?'selected':''}>Sin elegir (se bloquea todo)</option>
+          <option value="" ${m===''?'selected':''}>Sin selección</option>
           <option value="ninguno" ${m==='ninguno'?'selected':''}>Ninguno (se bloquea todo)</option>
           <option value="examen" ${m==='examen'?'selected':''}>Los que dejaron el examen (${c.ex})</option>
           <option value="materia" ${m==='materia'?'selected':''}>Los que dejaron la materia (${c.ma})</option>
@@ -12569,13 +12610,13 @@ function renderCierreRecCard(){
       <button class="btn btn-primary" id="cierre_guardar" ${hayBorr?'':'disabled'} onclick="cierreGuardar()">Guardar</button>
       <span id="cierre_aviso" class="nota-chica" style="margin:0; color:#7A5A1C; font-weight:600;">${hayBorr?'⚠️ Tienes cambios sin guardar':''}</span>
     </div>
-    <p class="nota-chica" style="margin:8px 0 0;">Se dejan abiertas todas las notas de esa materia en ese período para esos estudiantes. Las de los demás se bloquean como siempre.</p>
+    <p class="nota-chica" style="margin:8px 0 0;">Se dejan abiertas todas las notas de esa materia en ese período para esos estudiantes. Las de los demás se bloquean. Para volver a abrir la materia, elige "Sin selección" y guarda.</p>
   </div>`;
 }
 /* Lo mismo, pero dentro de Calificaciones: solo la materia y el período que se están viendo */
 function renderCierreRecMini(grado, asigId, p){
   if(!currentUser || sesionEstudiante || !asigId) return '';
-  if(!isAdmin(currentUser) && !(currentUser.asignaciones||[]).some(a=>a.grado===grado && a.asignaturaId===asigId)) return '';
+  if(!isAdmin(currentUser) && !asignacionesDe(currentUser).some(a=>a.grado===grado && a.asignaturaId===asigId)) return '';
   const k = cierreRecClave(grado, asigId, p);
   const borr = (viewState.cierreBorr && viewState.cierreBorr.p===p) ? viewState.cierreBorr.v : {};
   const m = (borr[k]!==undefined) ? borr[k] : cierreRecRaw(grado, asigId, p);
@@ -12584,10 +12625,10 @@ function renderCierreRecMini(grado, asigId, p){
   const hay = Object.keys(borr).length>0;
   return `<div class="card" id="cierre_card" style="margin-bottom:12px; padding:12px 16px;">
     <p class="card-title" style="margin:0 0 6px;">🔓 Cierre de período y recuperación</p>
-    <p class="nota-chica" style="margin:0 0 8px;">Cuando el período ${p} cierre, ¿a quiénes se les dejan abiertas las notas de esta materia para poner la recuperación?</p>
+    <p class="nota-chica" style="margin:0 0 8px;">Al elegir una de las 3 opciones, esta materia se <b>cierra en el período ${p} aunque no haya terminado</b>, y se dejan abiertas las notas de quienes usted indique para poner la recuperación. "Sin selección" = sigue el calendario normal.</p>
     <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
       <div class="rep-opciones">
-        ${[['ninguno','Ninguno (se bloquea todo)'],['examen','Los que dejaron el examen ('+ex+')'],['materia','Los que dejaron la materia ('+ma+')']].map(o=>`<label class="check-chip" style="cursor:pointer; ${m===o[0]?'border-color:#14284B; background:#EEF3FB; font-weight:700;':''}"><input type="radio" name="cierre_mini" ${m===o[0]?'checked':''} onchange="cierreElegir('${esc(grado)}','${esc(asigId)}',${p},'${o[0]}'); this.closest('.rep-opciones').querySelectorAll('label').forEach(function(l){ var on=l.contains(this); l.style.borderColor=on?'#14284B':''; l.style.background=on?'#EEF3FB':''; l.style.fontWeight=on?'700':''; }, this)"> ${esc(o[1])}</label>`).join('')}
+        ${[['','Sin selección'],['ninguno','Ninguno (se bloquea todo)'],['examen','Los que dejaron el examen ('+ex+')'],['materia','Los que dejaron la materia ('+ma+')']].map(o=>`<label class="check-chip" style="cursor:pointer; ${m===o[0]?'border-color:#14284B; background:#EEF3FB; font-weight:700;':''}"><input type="radio" name="cierre_mini" ${m===o[0]?'checked':''} onchange="cierreElegir('${esc(grado)}','${esc(asigId)}',${p},'${o[0]}'); this.closest('.rep-opciones').querySelectorAll('label').forEach(function(l){ var on=l.contains(this); l.style.borderColor=on?'#14284B':''; l.style.background=on?'#EEF3FB':''; l.style.fontWeight=on?'700':''; }, this)"> ${esc(o[1])}</label>`).join('')}
       </div>
       <button class="btn btn-primary btn-sm" id="cierre_guardar" ${hay?'':'disabled'} onclick="cierreGuardar()">Guardar</button>
       <span id="cierre_aviso" class="nota-chica" style="margin:0; color:#7A5A1C; font-weight:600;">${hay?'⚠️ Tienes cambios sin guardar':''}</span>
@@ -12607,7 +12648,7 @@ function cierreElegir(grado, asigId, p, valor){
 function cierreGuardar(){
   const B = viewState.cierreBorr; if(!B || !Object.keys(B.v).length){ showToast('No hay cambios que guardar.'); return; }
   const cambios = Object.keys(B.v).map(k=>({k, valor:B.v[k]}));
-  const det = cambios.map(c=>{ const t = c.k.split('|'); return t[0] + ' · ' + ((DB.asignaturas.find(x=>x.id===t[1])||{}).nombre||'') + ': ' + (c.valor==='examen' ? 'abiertas las notas de quienes dejaron el examen' : (c.valor==='materia' ? 'abiertas las notas de quienes dejaron la materia' : 'se bloquea todo')); });
+  const det = cambios.map(c=>{ const t = c.k.split('|'); return t[0] + ' · ' + ((DB.asignaturas.find(x=>x.id===t[1])||{}).nombre||'') + ': ' + (c.valor==='examen' ? 'abiertas las notas de quienes dejaron el examen' : (c.valor==='materia' ? 'abiertas las notas de quienes dejaron la materia' : (c.valor==='ninguno' ? 'se bloquea todo' : 'sin selección (sigue el calendario normal)'))); });
   _exencionActiva = true;   // elegir esto no es editar notas: no debe frenarlo el bloqueo del período
   try{
     commit(d=>{
@@ -12726,7 +12767,7 @@ function renderPanel(){
     <div class="stat"><p class="stat-label">Aulas / grados</p><p class="stat-value">${totalGrados}</p></div>
     <div class="stat"><p class="stat-label">Promedio general</p><p class="stat-value">${promedioGeneral}</p></div></div>`;
   const aulas = `<div class="card"><p class="card-title">Tus aulas asignadas</p>${misGradosList.length===0?`<p class="empty">Aún no tienes asignaturas ni grado de orientación asignados.</p>`:`<div class="tag-row">${misGradosList.map(g=>{ const o = esOrientador(currentUser, g); return `<span class="pill ${o?'pill-gold':'pill-primary'}">${esc(g)}${o?' · orientación':''}</span>`; }).join('')}</div>`}</div>`;
-  const asigs = !adm ? `<div class="card"><p class="card-title">Tus asignaturas</p>${currentUser.asignaciones.length===0?`<p class="empty">No tienes asignaturas asignadas todavía.</p>`:`<table><thead><tr><th>Asignatura</th><th>Grado</th></tr></thead><tbody>${currentUser.asignaciones.map(a=>{ const s = DB.asignaturas.find(x=>x.id===a.asignaturaId); return `<tr><td>${esc(s?s.nombre:'—')}</td><td>${esc(a.grado)}</td></tr>`; }).join('')}</tbody></table>`}</div>` : '';
+  const asigs = !adm ? `<div class="card"><p class="card-title">Tus asignaturas</p>${asignacionesDe(currentUser).length===0?`<p class="empty">No tienes asignaturas asignadas todavía.</p>`:`<table><thead><tr><th>Asignatura</th><th>Grado</th></tr></thead><tbody>${asignacionesDe(currentUser).map(a=>{ const s = DB.asignaturas.find(x=>x.id===a.asignaturaId); return `<tr><td>${esc(s?s.nombre:'—')}</td><td>${esc(a.grado)}</td></tr>`; }).join('')}</tbody></table>`}</div>` : '';
   let cuerpo = '';
   if(tab==='resumen'){
     cuerpo = fila + avisoConectar + (adm
@@ -14748,6 +14789,7 @@ function renderTeacherModal(){
           <label class="check-chip"><input type="checkbox" id="t_lectura" ${t.soloLectura?'checked':''}> Solo consulta (no puede editar nada)</label>
           <label class="check-chip"><input type="checkbox" id="t_alcance" ${t.alcanceTotal?'checked':''}> Ve todas las aulas y materias</label>
           <label class="check-chip"><input type="checkbox" id="t_coord_disciplina" ${t.coordinadorDisciplina?'checked':''}> Coordinador(a) de disciplina</label>
+          <label class="check-chip"><input type="checkbox" id="t_coord_ing" ${t.coordIngles?'checked':''}> Coordinador(a) de Inglés (ve y edita Inglés en todas las aulas; no tiene acceso total)</label>
           <label class="check-chip"><input type="checkbox" id="t_regacad" ${t.regAcademico?'checked':''}> Registro académico y recepción (ve todo; solo edita Asistencia)</label>
           <span class="nota-chica" style="flex-basis:100%;">Con esta casilla el usuario será <b>registroacademico.</b> más el nombre (ej.: registroacademico.brenda). Cada persona tiene su propia cuenta y contraseña.</span>
         </div>
@@ -14898,6 +14940,7 @@ async function saveTeacher(esAdmin){
   const soloLectura = _ra || (chkLectura ? !!chkLectura.checked : false);
   const alcanceTotal = _ra || (chkAlcance ? !!chkAlcance.checked : false);
   const coordDisciplina = chkCoordDisciplina ? !!chkCoordDisciplina.checked : false;
+  const _chkCI = leerEl('t_coord_ing'); const coordIng = _chkCI ? !!_chkCI.checked : false;
   const chkRegAc = leerEl('t_regacad');
   const regAcademico = chkRegAc ? !!chkRegAc.checked : false;
   const paneles = {};
@@ -14926,6 +14969,7 @@ async function saveTeacher(esAdmin){
           if(soloLectura) t.soloLectura = true; else delete t.soloLectura;
           if(alcanceTotal) t.alcanceTotal = true; else delete t.alcanceTotal;
           if(coordDisciplina) t.coordinadorDisciplina = true; else delete t.coordinadorDisciplina;
+          if(coordIng) t.coordIngles = true; else delete t.coordIngles;
           if(regAcademico){ t.regAcademico = true; if(!t.cargo) t.cargo = 'Registro académico y recepción'; if(String(t.usuario||'').indexOf('registroacademico.')!==0) t.usuario = usuarioRegAcademico(nombre, t.id); } else delete t.regAcademico;
           if(Object.keys(paneles).length) t.paneles = paneles;
         }
@@ -14938,6 +14982,7 @@ async function saveTeacher(esAdmin){
     if(soloLectura) nuevo.soloLectura = true;
     if(alcanceTotal) nuevo.alcanceTotal = true;
     if(coordDisciplina) nuevo.coordinadorDisciplina = true;
+    if(coordIng) nuevo.coordIngles = true;
     if(regAcademico){ nuevo.regAcademico = true; if(!nuevo.cargo) nuevo.cargo = 'Registro académico y recepción'; }
     commit(doc=>{ doc.docentes.push(nuevo); });
   }
@@ -15992,7 +16037,7 @@ function renderTareas(){
       if(filtro.grado && g !== filtro.grado) return;
       asignaturasDeGrado(g).forEach(a=>{
         if(isAdmin(currentUser) || esOrientador(currentUser, g) ||
-           currentUser.asignaciones.some(x=>x.grado===g && x.asignaturaId===a.id)) ids.add(a.id);
+           asignacionesDe(currentUser).some(x=>x.grado===g && x.asignaturaId===a.id)) ids.add(a.id);
       });
     });
     return DB.asignaturas.filter(a=>ids.has(a.id));
@@ -18275,7 +18320,7 @@ function contextoHoja(){
   const grado = (pg && gradosVisibles.includes(pg)) ? pg : (gradosVisibles[0] || '');
   const posibles = !grado ? [] : (isAdmin(currentUser) || esOrientador(currentUser, grado)
     ? asignaturasDeGrado(grado)
-    : asignaturasDeGrado(grado).filter(x=>currentUser.asignaciones.some(a=>a.grado===grado && a.asignaturaId===x.id)));
+    : asignaturasDeGrado(grado).filter(x=>asignacionesDe(currentUser).some(a=>a.grado===grado && a.asignaturaId===x.id)));
   const pa = getPref('hojaAsig','');
   const asigId = (pa && posibles.some(x=>x.id===pa)) ? pa : (posibles[0] ? posibles[0].id : '');
   const periodo = Number(getPref('hojaPeriodo',1)) || 1;
@@ -18289,7 +18334,7 @@ function posiblesAsignaturasHoja(grado){
   if(!grado) return [];
   return (isAdmin(currentUser) || esOrientador(currentUser, grado))
     ? asignaturasDeGrado(grado)
-    : asignaturasDeGrado(grado).filter(x=>currentUser.asignaciones.some(a=>a.grado===grado && a.asignaturaId===x.id));
+    : asignaturasDeGrado(grado).filter(x=>asignacionesDe(currentUser).some(a=>a.grado===grado && a.asignaturaId===x.id));
 }
 /* --- duplicar hoja de tareas --- */
 /* Abre el modal para copiar la hoja que se está viendo (origen) hacia otra
@@ -18497,7 +18542,7 @@ function imprimirHoja(grado, asigId, periodo, alcance){
     misGrados(currentUser).forEach(g=>{
       const asigs = isAdmin(currentUser) || esOrientador(currentUser, g)
         ? asignaturasDeGrado(g)
-        : asignaturasDeGrado(g).filter(x=>currentUser.asignaciones.some(a=>a.grado===g && a.asignaturaId===x.id));
+        : asignaturasDeGrado(g).filter(x=>asignacionesDe(currentUser).some(a=>a.grado===g && a.asignaturaId===x.id));
       asigs.forEach(a=>combos.push({grado:g, asig:a}));
     });
   }else{
@@ -18806,7 +18851,7 @@ function renderCalifApreciativa(ctx){
 }
 /* Las materias que da la persona van primero (en el orden en que se las asignaron); después, las demás del aula */
 function materiasPropiasPrimero(lista, grado){
-  const mias = ((currentUser && currentUser.asignaciones) || []).filter(a=>a.grado===grado).map(a=>a.asignaturaId);
+  const mias = ((currentUser && asignacionesDe(currentUser)) || []).filter(a=>a.grado===grado).map(a=>a.asignaturaId);
   if(!mias.length) return lista;
   const propias = [], otras = lista.filter(s=>mias.indexOf(s.id)<0);
   mias.forEach(id=>{ const s = lista.find(x=>x.id===id); if(s && propias.indexOf(s)<0) propias.push(s); });
@@ -18817,11 +18862,11 @@ function renderCalificaciones(){
   if(gradosVisibles.length===0){
     return `<div class="page-head"><p class="page-eyebrow">Evaluación</p><h1 class="page-title">Calificaciones</h1><p class="page-desc">No tienes grados ni asignaturas asignadas todavía. Contacta a Dirección o Coordinación académica.</p></div>`;
   }
-  const gradoInicial = gradosVisibles.find(g=>(currentUser.asignaciones||[]).some(a=>a.grado===g)) || gradosVisibles[0];
+  const gradoInicial = gradosVisibles.find(g=>asignacionesDe(currentUser).some(a=>a.grado===g)) || gradosVisibles[0];
   const grado = getPref('califGrado', gradoInicial);
   const asignaturasPosibles = materiasPropiasPrimero(isAdmin(currentUser) || esOrientador(currentUser, grado)
     ? asignaturasDeGrado(grado, true)
-    : asignaturasDeGrado(grado, true).filter(s=>currentUser.asignaciones.some(a=>a.grado===grado && a.asignaturaId===s.id)), grado);
+    : asignaturasDeGrado(grado, true).filter(s=>asignacionesDe(currentUser).some(a=>a.grado===grado && a.asignaturaId===s.id)), grado);
   const asignatura = getPref('califAsig','') && asignaturasPosibles.some(s=>s.id===getPref('califAsig','')) ? getPref('califAsig','') : (asignaturasPosibles[0] ? asignaturasPosibles[0].id : '');
   const periodo = Number(getPref('califPeriodo',1)) || 1;
   const puedeEditar = asignatura && puedeEditarNotasEn(currentUser, grado, asignatura, periodo);
