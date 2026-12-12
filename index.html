@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-11-1500">
+<meta name="app-version" content="2026-12-12-1430">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-11-1500';
+const APP_VERSION = '2026-12-12-1430';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -2325,9 +2325,13 @@ function promSinRecuperacion(estId, asigId, p, grado){
 }
 function cierreDejo(est, asigId, p){
   const exam = getComp(est.id, asigId, p, 'examen');
-  if(exam===undefined || exam===null || isNaN(exam)) return {examen:false, materia:false};
   const um = crConfig().umbral;
   const prom = promSinRecuperacion(est.id, asigId, p, est.grado);
+  if(exam===undefined || exam===null || isNaN(exam)){
+    /* sin nota de examen: solo si el docente lo marcó "No realizado" */
+    const nr = getEstado(est.id, asigId, p, 'examen')==='norealizado';
+    return {examen: nr && prom!==null, materia: nr && prom!==null && Math.round(prom) < um};
+  }
   return {examen: Math.round(exam) < um, materia: prom!==null && Math.round(prom) < um};
 }
 function cierreExento(estId, asigId, p){
@@ -4621,7 +4625,8 @@ const ESTADOS = {
   entregada: {nombre:'Entregada', pill:'pill-primary'},
   tardia:    {nombre:'Entrega tardía', pill:'pill-gold'},
   incompleta:{nombre:'Incompleta', pill:'pill-gold'},
-  no:        {nombre:'No entregada', pill:'pill-rojo'}
+  no:        {nombre:'No entregada', pill:'pill-rojo'},
+  norealizado:{nombre:'No realizado', pill:'pill-rojo'}
 };
 function getNombreRubro(grado, asigId, key, periodo){
   if(periodo){
@@ -17696,12 +17701,14 @@ const CR_ORDINAL = ['primer','segundo','tercer','cuarto'];
 function calcularCarta(est, grado, asig, periodo){
   const cfg = crConfig();
   const exam = getComp(est.id, asig.id, periodo, 'examen');
-  if(exam===undefined || exam===null || isNaN(exam)) return null;
+  /* Sin nota de examen: solo cuenta si el docente lo marcó "No realizado" */
+  const sinExam = (exam===undefined || exam===null || isNaN(exam));
+  if(sinExam && getEstado(est.id, asig.id, periodo, 'examen')!=='norealizado') return null;
   const rec = getComp(est.id, asig.id, periodo, claveRecuperacion('examen'));
   if(rec!==undefined && rec!==null && !isNaN(rec)) return null;   // ya hizo la recuperación
   const prom = periodInfo(est.id, asig.id, periodo, grado).valor;
   if(prom===null) return null;
-  const reprobExam = Math.round(exam) < cfg.umbral;
+  const reprobExam = sinExam ? true : Math.round(exam) < cfg.umbral;
   const reprobProm = Math.round(prom) < cfg.umbral;
   if(!reprobExam && !reprobProm) return null;
   const fmt = v => (v===null||v===undefined||isNaN(v)) ? '' : String(Math.round(v));
@@ -17732,7 +17739,9 @@ function calcularCarta(est, grado, asig, periodo){
   const unir = a => a.length<=1 ? a.join('') : a.slice(0,-1).join(', ') + ' y ' + a[a.length-1];
   const ord = CR_ORDINAL[periodo-1] || (periodo+'.º');
   let intro = 'Por este medio informo que el/la estudiante ' + nombre + ', tras completar su proceso académico correspondiente al ' + ord + ' período en la asignatura de ' + asig.nombre + ', deberá someterse a un proceso de recuperación. ';
-  if(reprobExam){
+  if(sinExam){
+    intro += 'Esto se debe a que el examen no fue realizado en el período ordinario' + (reprobProm ? ', y su promedio final fue de ' + fmt(prom) + '. Con este resultado, no alcanzó la nota mínima requerida para aprobar la materia.' : '.');
+  }else if(reprobExam){
     intro += 'Esto se debe a que obtuvo una calificación inferior a ' + cfg.umbral + ' en el examen ordinario de dicho período (' + fmt(exam) + ')' + (reprobProm ? ' y su promedio final fue de ' + fmt(prom) + '. Con este resultado, no alcanzó la nota mínima requerida para aprobar la materia.' : ', aunque su promedio final del período fue de ' + fmt(prom) + '.');
   }else{
     intro += 'A pesar de haber aprobado el examen ordinario de dicho período con ' + fmt(exam) + ', su promedio final fue de ' + fmt(prom) + ', con lo cual no alcanzó la nota mínima requerida para aprobar la materia.';
@@ -17744,7 +17753,7 @@ function calcularCarta(est, grado, asig, periodo){
   const docente = docenteDeAsignatura(grado, asig.id);
   const firma = (docente ? docente.nombre : '') ;
   return {
-    k, est, grado, asig, periodo, nombre, exam, prom, reprobExam, reprobProm,
+    k, est, grado, asig, periodo, nombre, exam, prom, reprobExam, reprobProm, sinExam,
     cols: [{t:'Tareas', v:fmt(promTareas)}].concat(integ.map(x=>({t:x.corto, v:fmt(x.nota)}))).concat([{t:'Examen', v:fmt(exam)},{t:'Promedio', v:fmt(prom)}]),
     gen: {intro, accion, firma},
     fecha: crFechaDe(k) || hoyLocalISO(),
@@ -17805,7 +17814,7 @@ function renderCartasRecuperacion(){
       <summary style="cursor:pointer; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
         <b>${esc(apellidosDe(c.est))}, ${esc(nombresDe(c.est))}</b>
         <span style="color:var(--muted);">· ${esc(c.asig.nombre)}${grado==='*'?' · '+esc(c.grado):''}</span>
-        <span class="nota-chica" style="margin:0;">Examen ${Math.round(c.exam)} · Promedio ${Math.round(c.prom)} · ${c.reprobExam && c.reprobProm ? 'reprobó examen y período' : (c.reprobExam ? 'reprobó el examen' : 'aprobó el examen, no el período')}${c.editada?' · <b>editada</b>':''}</span>
+        <span class="nota-chica" style="margin:0;">Examen ${c.sinExam?'—':Math.round(c.exam)} · Promedio ${Math.round(c.prom)} · ${c.sinExam ? 'examen no realizado' : c.reprobExam && c.reprobProm ? 'reprobó examen y período' : (c.reprobExam ? 'reprobó el examen' : 'aprobó el examen, no el período')}${c.editada?' · <b>editada</b>':''}</span>
       </summary>
       <div style="margin-top:12px;">
         <div class="field"><label>Fecha de la carta ${c.sinFecha?'(se guardará la de hoy; cámbiala si hace falta)':'(día en que se ingresó la nota del examen)'}</label>
@@ -18855,6 +18864,15 @@ function renderCalificaciones(){
                  </select>`
               : (estado?`<span class="pill ${ESTADOS[estado].pill}">${ESTADOS[estado].nombre}</span>`:'<span class="mono">—</span>');
           };
+          const selectorExamen = () => {
+            const estado = getEstado(e.id, asignatura, periodo, 'examen');
+            return puedeEditar
+              ? `<select class="estado-sel estado-${estado?'no':'vacio'}" onchange="setEstado('${e.id}','${asignatura}',${periodo},'examen',this.value)">
+                   <option value="">Estado…</option>
+                   <option value="norealizado" ${estado==='norealizado'?'selected':''}>No realizado</option>
+                 </select>`
+              : (estado?`<span class="pill pill-rojo">No realizado</span>`:'');
+          };
           const celdaAct = (a) => {
             const estado = getEstado(e.id, asignatura, periodo, a.id);
             const sel = puedeEditar
@@ -18873,7 +18891,7 @@ function renderCalificaciones(){
             <td>${esc(e.nombre)}</td>
             ${acts.map(celdaAct).join('')}
             ${rubrosActivos().map(r=>{
-              let td = `<td>${cell(r.key)}${r.tarea?selectorEstado(r.key):''}</td>`;
+              let td = `<td>${cell(r.key)}${r.tarea?selectorEstado(r.key):(r.key==='examen'?selectorExamen():'')}</td>`;
               if(r.conRecuperacion){
                 const base = getComp(e.id, asignatura, periodo, r.key);
                 const rec = getComp(e.id, asignatura, periodo, claveRecuperacion(r.key));
@@ -18922,7 +18940,7 @@ function renderCalifMovil(c){
   acts.forEach(a=>cols.push({comp:'act:'+a.id, t:etiquetaCorta(a.id)||a.nombre, nom:a.nombre, estado:true, id:a.id, esAct:true}));
   rubrosActivos().forEach(r=>{
     const nom = getNombreRubro(grado, asignatura, r.key, periodo);
-    cols.push({comp:r.key, t:etiquetaCorta(r.key)||nom, nom, estado:!!r.tarea, id:r.key, peso:Math.round(r.peso*100)});
+    cols.push({comp:r.key, t:etiquetaCorta(r.key)||nom, nom, estado:!!r.tarea, exEstado:r.key==='examen', id:r.key, peso:Math.round(r.peso*100)});
     if(r.conRecuperacion) cols.push({comp:claveRecuperacion(r.key), t:'Recup. '+(etiquetaCorta(r.key)||nom), nom:'Recuperación de '+nom, estado:false});
   });
   const tabs = `<div class="cm-tabs"><div class="${tab==='col'?'on':''}" onclick="setPref('califMovTab','col')">Por actividad</div><div class="${tab==='prom'?'on':''}" onclick="setPref('califMovTab','prom')">Promedios</div></div>`;
@@ -18972,6 +18990,13 @@ function renderCalifMovil(c){
              <option value="incompleta" ${st==='incompleta'?'selected':''}>Incompleta</option>
              <option value="no" ${st==='no'?'selected':''}>No entregada</option></select></div>`
         : (st?`<div class="cm-estado"><span class="pill ${ESTADOS[st].pill}">${ESTADOS[st].nombre}</span></div>`:'');
+    }else if(col.exEstado){
+      const st = getEstado(e.id, asignatura, periodo, col.id);
+      estado = puedeEditar
+        ? `<div class="cm-estado"><select class="estado-sel estado-${st?'no':'vacio'}" onchange="setEstado('${e.id}','${asignatura}',${periodo},'${col.id}',this.value)">
+             <option value="">Estado…</option>
+             <option value="norealizado" ${st==='norealizado'?'selected':''}>No realizado</option></select></div>`
+        : (st?`<div class="cm-estado"><span class="pill pill-rojo">No realizado</span></div>`:'');
     }
     return `<div class="cm-row" style="flex-wrap:wrap;"><span class="cm-n">${i+1}. ${esc(e.nombre)}</span><span style="display:flex;gap:6px;align-items:center;">${input}${btnObs}</span>${estado?`<div style="flex-basis:100%;">${estado}</div>`:''}</div>`;
   }).join('');
