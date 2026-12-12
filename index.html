@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-12-1430">
+<meta name="app-version" content="2026-12-12-1700">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-12-1430';
+const APP_VERSION = '2026-12-12-1700';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -2323,13 +2323,26 @@ function promSinRecuperacion(estId, asigId, p, grado){
   try{ return periodInfo(estId, asigId, p, grado).valor; }
   finally{ if(tenia) DB.calificaciones[k] = antes; }
 }
+/* Examen no realizado: lo marcó el docente, o la hoja de tareas tiene fecha de examen que ya pasó y no hay nota */
+function examenAutoVencido(estId, asigId, p, grado){
+  try{
+    const exam = getComp(estId, asigId, p, 'examen');
+    if(!(exam===undefined || exam===null || isNaN(exam))) return false;
+    const h = (DB.hojas||{})[hojaKey(grado, asigId, p)];
+    const f = h && h.examen && h.examen.fecha;
+    return !!f && f < hoyLocalISO();
+  }catch(x){ return false; }
+}
+function examenNoRealizado(estId, asigId, p, grado){
+  return getEstado(estId, asigId, p, 'examen')==='norealizado' || examenAutoVencido(estId, asigId, p, grado);
+}
 function cierreDejo(est, asigId, p){
-  const exam = getComp(est.id, asigId, p, 'examen');
+  const exam = getEstado(est.id, asigId, p, 'examen')==='norealizado' ? undefined : getComp(est.id, asigId, p, 'examen');
   const um = crConfig().umbral;
   const prom = promSinRecuperacion(est.id, asigId, p, est.grado);
   if(exam===undefined || exam===null || isNaN(exam)){
     /* sin nota de examen: solo si el docente lo marcó "No realizado" */
-    const nr = getEstado(est.id, asigId, p, 'examen')==='norealizado';
+    const nr = examenNoRealizado(est.id, asigId, p, est.grado);
     return {examen: nr && prom!==null, materia: nr && prom!==null && Math.round(prom) < um};
   }
   return {examen: Math.round(exam) < um, materia: prom!==null && Math.round(prom) < um};
@@ -4932,7 +4945,7 @@ function setComp(estId, asigId, periodo, comp, value){
 /* Nota efectiva de un rubro. Si tiene recuperación, vale la más alta de las dos. */
 function claveRecuperacion(key){ return key + '_rec'; }
 function notaRubro(estId, asigId, periodo, rubro){
-  const base = getComp(estId, asigId, periodo, rubro.key);
+  const base = (rubro.key==='examen' && getEstado(estId, asigId, periodo, 'examen')==='norealizado') ? undefined : getComp(estId, asigId, periodo, rubro.key);
   if(!rubro.conRecuperacion) return (base===undefined||base===null||isNaN(base)) ? null : base;
   const rec = getComp(estId, asigId, periodo, claveRecuperacion(rubro.key));
   const vals = [base, rec].filter(v=>v!==undefined && v!==null && !isNaN(v));
@@ -6878,7 +6891,8 @@ function asisImprimirAusentes(){
     return '<tr><td>'+q(g)+'</td><td style="text-align:center">'+n+'</td><td>'+q(nombresDe(e)+' '+apellidosDe(e))+'</td><td>'+q([m==='J'?'Justificado':'Sin justificación',mot,obs].filter(Boolean).join(' — '))+'</td></tr>';
   }).join('');
   const cierre = '<' + '/script>';
-  const html = '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Ausentes del día</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#111}h2{margin:0 0 4px;text-align:center}p{text-align:center;margin:0 0 14px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #444;padding:6px 8px}th{background:#eee}</style></head><body><h2>LISTA DE ESTUDIANTES</h2><p>Fecha: '+q(asisFechaLarga(f))+'</p><table><thead><tr><th>Grado</th><th>N°</th><th>Nombre</th><th>Observaciones</th></tr></thead><tbody>'+filas+'</tbody></table><script>window.onload=function(){setTimeout(function(){window.print();},300);};'+cierre+'</body></html>';
+  let html = '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Ausentes del día</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#111}h2{margin:0 0 4px;text-align:center}p{text-align:center;margin:0 0 14px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #444;padding:6px 8px}th{background:#eee}</style></head><body><h2>LISTA DE ESTUDIANTES</h2><p>Fecha: '+q(asisFechaLarga(f))+'</p><table><thead><tr><th>Grado</th><th>N°</th><th>Nombre</th><th>Observaciones</th></tr></thead><tbody>'+filas+'</tbody></table><script>window.onload=function(){setTimeout(function(){window.print();},300);};'+cierre+'</body></html>';
+  html = html.replace('<body>', '<body>' + cabeceraPdfLogo());
   const v = window.open('', '_blank');
   if(!v){ showToast('El navegador bloqueó la ventana emergente. Permítela e intenta de nuevo.'); return; }
   v.document.write(html); v.document.close();
@@ -17700,10 +17714,11 @@ const CR_ORDINAL = ['primer','segundo','tercer','cuarto'];
 /* Devuelve null si el estudiante no necesita carta en esta materia y período */
 function calcularCarta(est, grado, asig, periodo){
   const cfg = crConfig();
-  const exam = getComp(est.id, asig.id, periodo, 'examen');
+  /* Marcado "No realizado": manda sobre cualquier nota escrita */
+  const exam = getEstado(est.id, asig.id, periodo, 'examen')==='norealizado' ? undefined : getComp(est.id, asig.id, periodo, 'examen');
   /* Sin nota de examen: solo cuenta si el docente lo marcó "No realizado" */
   const sinExam = (exam===undefined || exam===null || isNaN(exam));
-  if(sinExam && getEstado(est.id, asig.id, periodo, 'examen')!=='norealizado') return null;
+  if(sinExam && !examenNoRealizado(est.id, asig.id, periodo, grado)) return null;
   const rec = getComp(est.id, asig.id, periodo, claveRecuperacion('examen'));
   if(rec!==undefined && rec!==null && !isNaN(rec)) return null;   // ya hizo la recuperación
   const prom = periodInfo(est.id, asig.id, periodo, grado).valor;
@@ -17803,6 +17818,7 @@ function renderCartasRecuperacion(){
   if(!asigs.some(a=>a.id===asigSel)) asigSel = '';
   const cartas = cartasDeAula(grado, periodo, asigSel);
   viewState.crGen = {}; cartas.forEach(c=>{ viewState.crGen[c.k] = c.gen; });
+  const vistaCr = getPref('carVista','lista')==='cuadro' ? 'cuadro' : 'lista';
   const cfg = crConfig();
   const cfgEdit = crPuedeConfigurar();
   const dis = cfgEdit ? '' : 'disabled';
@@ -17858,8 +17874,14 @@ function renderCartasRecuperacion(){
         <option value="examen" ${getPref('carCriterio','todas')==='examen'?'selected':''}>Los que dejaron el examen</option>
         <option value="materia" ${getPref('carCriterio','todas')==='materia'?'selected':''}>Los que dejaron la materia</option>
       </select></div>
+    <div class="field"><label>Ver como</label>
+      <select onchange="setPref('carVista', this.value)">
+        <option value="lista" ${vistaCr==='lista'?'selected':''}>Lista de cartas</option>
+        <option value="cuadro" ${vistaCr==='cuadro'?'selected':''}>Cuadro resumen</option>
+      </select></div>
+    ${vistaCr==='cuadro' ? `<button class="btn" onclick="cuadroRecupXlsx()">Descargar cuadro en Excel</button><button class="btn btn-primary" onclick="cuadroRecupPdf()">Descargar cuadro en PDF</button>` : `
     <button class="btn" ${cartas.length?'':'disabled'} onclick="descargarCartasRecuperacion('', true)">Visualizar todas</button>
-    <button class="btn btn-primary" ${cartas.length?'':'disabled'} onclick="descargarCartasRecuperacion()">Descargar todas en PDF (${cartas.length})</button>
+    <button class="btn btn-primary" ${cartas.length?'':'disabled'} onclick="descargarCartasRecuperacion()">Descargar todas en PDF (${cartas.length})</button>`}
   </div>
   <details class="card" style="margin-bottom:14px; padding:12px 16px;" ${cfgEdit && !getPref('crCfgVisto',false)?'open':''}>
     <summary style="cursor:pointer;"><b>Horario de recuperación y datos del membrete</b> ${cfgEdit?'':'<span class="nota-chica">(solo Dirección lo puede cambiar)</span>'}</summary>
@@ -17882,14 +17904,103 @@ function renderCartasRecuperacion(){
         <input type="text" value="${esc(cfg.lema)}" ${dis} onchange="crGuardarConfig('lema', this.value)"></div>
     </div>
   </details>
-  ${cartas.length ? `<p class="nota-chica">${cartas.length} carta(s) en este período. Toca una para revisarla o editarla.</p>${cartas.map(tarjeta).join('')}`
+  ${vistaCr==='cuadro' ? cuadroRecupHtml(grado, periodo) : cartas.length ? `<p class="nota-chica">${cartas.length} carta(s) en este período. Toca una para revisarla o editarla.</p>${cartas.map(tarjeta).join('')}`
     : `<div class="card"><p class="empty">No hay cartas por generar: ningún estudiante tiene el examen ingresado con menos de ${cfg.umbral} ni promedio del período menor a ${cfg.umbral} (o ya hicieron la recuperación).</p></div>`}`;
 }
-function descargarCartasRecuperacion(soloK, vista){
+
+/* Encabezado con logo y nombre del colegio para los PDF que se arman a mano */
+function cabeceraPdfLogo(){
+  const aj = DB.ajustes || {};
+  const q = t => String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return '<div style="display:flex;align-items:center;gap:12px;margin:0 0 10px;">' + (aj.logo ? '<img src="'+aj.logo+'" style="width:20mm;height:20mm;object-fit:contain;">' : '') +
+    '<div style="font-family:Arial,sans-serif;font-weight:bold;font-size:14pt;color:#12306E;">'+q((aj.nombreColegio||'').toUpperCase())+'</div></div>';
+}
+/* ===== Cuadro resumen de recuperación (estudiantes x materias) ===== */
+function cuadroRecupDatos(grado, periodo){
+  const cartas = cartasDeAula(grado, periodo, '');
+  const cols = [], colIdx = {};
+  cartas.forEach(c=>{ if(!(c.asig.id in colIdx)){ colIdx[c.asig.id] = cols.length; cols.push({id:c.asig.id, nombre:c.asig.nombre}); } });
+  const filas = [], porEst = {};
+  cartas.forEach(c=>{
+    let f = porEst[c.est.id];
+    if(!f){ f = porEst[c.est.id] = {est:c.est, grado:c.grado, nombre:(apellidosDe(c.est)+', '+nombresDe(c.est)).replace(/^,\s*|,\s*$/g,''), celdas:{}, total:0}; filas.push(f); }
+    f.celdas[c.asig.id] = c; f.total++;
+  });
+  const totCol = cols.map(col=>filas.filter(f=>f.celdas[col.id]).length);
+  return {cartas, cols, filas, totCol, total: cartas.length};
+}
+function cuadroRecupTitulo(grado, periodo){
+  return 'RECUPERACIÓN ' + (ROM[periodo]||periodo) + ' PERÍODO' + (grado==='*' ? ' · TODAS LAS AULAS' : ' · ' + String(grado).toUpperCase());
+}
+function cuadroRecupContexto(){
+  const grados = misGrados(currentUser);
+  const g0 = getPref('carGrado','');
+  const grado = (g0==='*' && grados.length>1) ? '*' : ((g0 && grados.includes(g0)) ? g0 : grados[0]);
+  const periodo = Number(getPref('carPeriodo', 1)) || 1;
+  return {grado, periodo};
+}
+function cuadroRecupHtml(grado, periodo){
+  const d = cuadroRecupDatos(grado, periodo), um = crConfig().umbral;
+  if(!d.filas.length) return `<div class="card"><p class="empty">No hay estudiantes con cartas de recuperación en este período.</p></div>`;
+  const aula = grado==='*';
+  const th = d.cols.map(c=>`<th>${esc(c.nombre)}</th>`).join('');
+  const tr = d.filas.map((f,i)=>`<tr><td class="cq-n">${i+1}</td><td class="cq-est">${esc(f.nombre)}</td>${aula?`<td class="cq-aula">${esc(f.grado)}</td>`:''}${d.cols.map(col=>{
+      const c = f.celdas[col.id];
+      if(!c) return '<td></td>';
+      const kq = esc(c.k).replace(/'/g,"&#39;");
+      return `<td class="cq-nota"><b class="${Math.round(c.prom)<um?'cq-rojo':''}">${Math.round(c.prom)}</b><button class="cq-ver" onclick="descargarCartasRecuperacion('${kq}', true, true)">ver</button></td>`;
+    }).join('')}<td class="cq-tot">${f.total}</td></tr>`).join('');
+  return `<div class="card" style="padding:12px;">
+    <div class="cq-titulo">${esc(cuadroRecupTitulo(grado, periodo))}</div>
+    <div style="overflow:auto;"><table class="cq">
+      <thead><tr><th>N.º</th><th>Estudiante</th>${aula?'<th>Aula</th>':''}${th}<th>Total materias</th></tr></thead>
+      <tbody>${tr}</tbody>
+      <tfoot><tr><td colspan="${aula?3:2}">Estudiantes con la materia</td>${d.totCol.map(n=>`<td>${n}</td>`).join('')}<td>${d.total}</td></tr></tfoot>
+    </table></div>
+    <p class="nota-chica">Se muestra el promedio del período en cada materia. Casilla vacía = no tiene que recuperar esa materia. Toca "ver" para abrir la carta.</p>
+    <style>
+      .cq{ border-collapse:collapse; width:100%; font-size:13px; } .cq th,.cq td{ border:1px solid #c9d2df; padding:4px 6px; text-align:center; }
+      .cq thead th{ background:#1f4e79; color:#fff; font-weight:700; } .cq .cq-est{ text-align:left; white-space:nowrap; } .cq .cq-aula{ white-space:nowrap; }
+      .cq-nota b{ font-size:14px; } .cq-rojo{ color:#c00000; } .cq-tot{ font-weight:700; background:#eef2f7; }
+      .cq tfoot td{ background:#dde8f3; font-weight:700; } .cq tfoot td:first-child{ text-align:left; }
+      .cq-ver{ display:block; margin:2px auto 0; font-size:11px; padding:1px 8px; border:1px solid #1f4e79; color:#1f4e79; background:#fff; border-radius:10px; cursor:pointer; }
+      .cq-titulo{ text-align:center; font-weight:800; font-size:16px; margin:2px 0 10px; }
+    </style>
+  </div>`;
+}
+function cuadroRecupXlsx(){
+  const {grado, periodo} = cuadroRecupContexto();
+  const d = cuadroRecupDatos(grado, periodo);
+  if(!d.filas.length){ showToast('No hay datos para descargar.'); return; }
+  const aula = grado==='*';
+  const enc = ['N.º','Estudiante'].concat(aula?['Aula']:[]).concat(d.cols.map(c=>c.nombre)).concat(['Total materias']);
+  const filas = d.filas.map((f,i)=>[i+1, f.nombre].concat(aula?[f.grado]:[]).concat(d.cols.map(col=>f.celdas[col.id]?Math.round(f.celdas[col.id].prom):'')).concat([f.total]));
+  filas.push(['', 'Estudiantes con la materia'].concat(aula?['']:[]).concat(d.totCol).concat([d.total]));
+  descargarXlsx('Recuperación período ' + periodo + (aula?' todas las aulas':' '+grado), [{nombre:'Período '+periodo, encabezados:enc, filas}]);
+}
+function cuadroRecupPdf(){
+  const {grado, periodo} = cuadroRecupContexto();
+  const d = cuadroRecupDatos(grado, periodo), um = crConfig().umbral;
+  if(!d.filas.length){ showToast('No hay datos para descargar.'); return; }
+  const aula = grado==='*';
+  const q = t => String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const cuerpo = d.filas.map((f,i)=>`<tr><td>${i+1}</td><td class="e">${q(f.nombre)}</td>${aula?`<td>${q(f.grado)}</td>`:''}${d.cols.map(col=>{ const c=f.celdas[col.id]; return c?`<td class="${Math.round(c.prom)<um?'r':''}">${Math.round(c.prom)}</td>`:'<td></td>'; }).join('')}<td class="t">${f.total}</td></tr>`).join('');
+  const html = '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>'+q(cuadroRecupTitulo(grado, periodo))+'</title><style>'+
+   '@page{ size: letter landscape; margin:10mm; } *{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }'+
+   'body{ font-family:Arial,sans-serif; font-size:10pt; } h2{ text-align:center; margin:0 0 8px; font-size:14pt; }'+
+   'table{ border-collapse:collapse; width:100%; } th,td{ border:1px solid #777; padding:2px 4px; text-align:center; } th{ background:#1f4e79; color:#fff; font-size:9pt; }'+
+   'td.e{ text-align:left; white-space:nowrap; } .r{ color:#c00000; font-weight:bold; } .t{ font-weight:bold; } tfoot td{ background:#dde8f3; font-weight:bold; } tr{ page-break-inside:avoid; }'+
+   '.n{ font-size:8pt; margin-top:6px; }</style></head><body>'+cabeceraPdfLogo()+'<h2>'+q(cuadroRecupTitulo(grado, periodo))+'</h2><table><thead><tr><th>N.º</th><th>Estudiante</th>'+(aula?'<th>Aula</th>':'')+d.cols.map(c=>'<th>'+q(c.nombre)+'</th>').join('')+'<th>Total materias</th></tr></thead><tbody>'+cuerpo+'</tbody><tfoot><tr><td colspan="'+(aula?3:2)+'" style="text-align:left">Estudiantes con la materia</td>'+d.totCol.map(n=>'<td>'+n+'</td>').join('')+'<td>'+d.total+'</td></tr></tfoot></table><p class="n">Nota: se muestra el promedio del período de cada materia. Casilla vacía = no tiene que recuperar esa materia.</p><script>window.onload=function(){setTimeout(function(){window.print();},350);};<\/script></body></html>';
+  const v = window.open('', '_blank');
+  if(!v){ showToast('El navegador bloqueó la ventana emergente. Permítela e intenta de nuevo.'); return; }
+  v.document.write(html); v.document.close();
+  showToast('En el diálogo de impresión elige "Guardar como PDF".');
+}
+function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   const grados = misGrados(currentUser);
   const grado = (getPref('carGrado','')==='*' && grados.length>1) ? '*' : ((getPref('carGrado','') && grados.includes(getPref('carGrado',''))) ? getPref('carGrado','') : grados[0]);
   const periodo = Number(getPref('carPeriodo', 1)) || 1;
-  let asigSel = getPref('carMateria','');
+  let asigSel = todasMaterias ? '' : getPref('carMateria','');
   let cartas = cartasDeAula(grado, periodo, asigSel);
   if(soloK) cartas = cartas.filter(c=>c.k===soloK);
   if(cartas.length===0){ showToast('No hay cartas para descargar.'); return; }
@@ -18866,12 +18977,13 @@ function renderCalificaciones(){
           };
           const selectorExamen = () => {
             const estado = getEstado(e.id, asignatura, periodo, 'examen');
+            const auto = !estado && examenAutoVencido(e.id, asignatura, periodo, e.grado);
             return puedeEditar
               ? `<select class="estado-sel estado-${estado?'no':'vacio'}" onchange="setEstado('${e.id}','${asignatura}',${periodo},'examen',this.value)">
-                   <option value="">Estado…</option>
+                   <option value="">${auto?'No realizado':'Estado…'}</option>
                    <option value="norealizado" ${estado==='norealizado'?'selected':''}>No realizado</option>
                  </select>`
-              : (estado?`<span class="pill pill-rojo">No realizado</span>`:'');
+              : (estado?`<span class="pill pill-rojo">No realizado</span>`:(auto?`<span class="pill pill-rojo">No realizado</span>`:''));
           };
           const celdaAct = (a) => {
             const estado = getEstado(e.id, asignatura, periodo, a.id);
@@ -18992,9 +19104,10 @@ function renderCalifMovil(c){
         : (st?`<div class="cm-estado"><span class="pill ${ESTADOS[st].pill}">${ESTADOS[st].nombre}</span></div>`:'');
     }else if(col.exEstado){
       const st = getEstado(e.id, asignatura, periodo, col.id);
+      const autoV = !st && col.id==='examen' && examenAutoVencido(e.id, asignatura, periodo, e.grado);
       estado = puedeEditar
         ? `<div class="cm-estado"><select class="estado-sel estado-${st?'no':'vacio'}" onchange="setEstado('${e.id}','${asignatura}',${periodo},'${col.id}',this.value)">
-             <option value="">Estado…</option>
+             <option value="">${autoV?'No realizado':'Estado…'}</option>
              <option value="norealizado" ${st==='norealizado'?'selected':''}>No realizado</option></select></div>`
         : (st?`<div class="cm-estado"><span class="pill pill-rojo">No realizado</span></div>`:'');
     }
@@ -20407,7 +20520,8 @@ function cpImprimir(){
   const el = document.getElementById('cp_print'); if(!el){ showToast('No hay nada para imprimir.'); return; }
   const cl = el.cloneNode(true); cl.querySelectorAll('.btn-row,button').forEach(x=>x.remove());
   const cierre = '<' + '/script>';
-  const html = '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Clases perdidas</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#111}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:6px 8px;font-size:12px;text-align:left}th{background:#eee}.card-title{font-size:16px;font-weight:700;margin:0 0 10px}.nota-chica{font-size:11px;color:#555}</style></head><body>'+cl.innerHTML+'<script>window.onload=function(){window.print();}'+cierre+'</body></html>';
+  let html = '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Clases perdidas</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#111}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:6px 8px;font-size:12px;text-align:left}th{background:#eee}.card-title{font-size:16px;font-weight:700;margin:0 0 10px}.nota-chica{font-size:11px;color:#555}</style></head><body>'+cl.innerHTML+'<script>window.onload=function(){window.print();}'+cierre+'</body></html>';
+  html = html.replace('<body>', '<body>' + cabeceraPdfLogo());
   const v = window.open('', '_blank');
   if(!v){ showToast('El navegador bloqueó la ventana emergente. Permítela e intenta de nuevo.'); return; }
   v.document.write(html); v.document.close();
