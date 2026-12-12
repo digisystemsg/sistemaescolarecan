@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-12-1700">
+<meta name="app-version" content="2026-12-12-1730">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-12-1700';
+const APP_VERSION = '2026-12-12-1730';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -4945,7 +4945,7 @@ function setComp(estId, asigId, periodo, comp, value){
 /* Nota efectiva de un rubro. Si tiene recuperación, vale la más alta de las dos. */
 function claveRecuperacion(key){ return key + '_rec'; }
 function notaRubro(estId, asigId, periodo, rubro){
-  const base = (rubro.key==='examen' && getEstado(estId, asigId, periodo, 'examen')==='norealizado') ? undefined : getComp(estId, asigId, periodo, rubro.key);
+  const base = getComp(estId, asigId, periodo, rubro.key);   /* "No realizado" no quita la nota escrita: si hay un 10, suma */
   if(!rubro.conRecuperacion) return (base===undefined||base===null||isNaN(base)) ? null : base;
   const rec = getComp(estId, asigId, periodo, claveRecuperacion(rubro.key));
   const vals = [base, rec].filter(v=>v!==undefined && v!==null && !isNaN(v));
