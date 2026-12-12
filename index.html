@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-12-2100">
+<meta name="app-version" content="2026-12-12-2215">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1107,7 +1107,7 @@
 
 <script>
 /* ============================= ESTADO ============================= */
-let DB = { parv:{}, sucesos:[], cartasRecup:{}, caract:{}, conducta:{}, notasTs:{}, estudiantes:[], asignaturas:[], docentes:[], calificaciones:{}, config:{ grados:[], periodos:4 }, actividades:{}, soporte:[], mensajes:[], reuniones:[] };
+let DB = { parv:{}, sucesos:[], regNotas:[], cartasRecup:{}, caract:{}, conducta:{}, notasTs:{}, estudiantes:[], asignaturas:[], docentes:[], calificaciones:{}, config:{ grados:[], periodos:4 }, actividades:{}, soporte:[], mensajes:[], reuniones:[] };
 let baseCompletaCargada = false;         // true una vez que se descargó la base completa (solo docentes/admin)
 let sesionEstudianteCred = null;         // {usuario, claveHash} en memoria, para reautenticar sin pedir de nuevo
 /* Vista previa de "cómo lo vería un estudiante": no es una sesión real, no
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-12-2100';
+const APP_VERSION = '2026-12-12-2215';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -2090,7 +2090,7 @@ function docActual(){
     curriculo: DB.curriculo, tareas: DB.tareas, estados: DB.estados,
     observaciones: DB.observaciones, ajustes: DB.ajustes, rubros: DB.rubros,
     boletaDatos: DB.boletaDatos, hojas: DB.hojas, bitacora: DB.bitacora, reportes: DB.reportes, averias: DB.averias,
-    soporte: DB.soporte, mensajes: DB.mensajes, reportesEliminados: DB.reportesEliminados, sucesos: DB.sucesos, reuniones: DB.reuniones,
+    soporte: DB.soporte, mensajes: DB.mensajes, reportesEliminados: DB.reportesEliminados, sucesos: DB.sucesos, regNotas: DB.regNotas, reuniones: DB.reuniones,
     reunionesEliminadas: DB.reunionesEliminadas, cartasRecup: DB.cartasRecup, caract: DB.caract, conducta: DB.conducta, avisos: DB.avisos, accesos: DB.accesos, pausa: DB.pausa, presencia: DB.presencia, asistencia: DB.asistencia, complemento: DB.complemento, permisosMod: DB.permisosMod, parv: DB.parv
   };
 }
@@ -2117,6 +2117,7 @@ function adoptarDoc(doc){
   DB.reportesEliminados = doc.reportesEliminados || [];
   DB.reuniones = doc.reuniones || [];
   DB.sucesos = doc.sucesos || [];
+  DB.regNotas = Array.isArray(doc.regNotas) ? doc.regNotas : [];
   DB.reunionesEliminadas = doc.reunionesEliminadas || [];
   DB.cartasRecup = doc.cartasRecup || {};
   DB.caract = doc.caract || {};
@@ -3613,11 +3614,13 @@ function sincronizarNotasEnPantalla(){
     const actual = getComp(estId, asigId, periodo, comp);
     const yaCoincide = (actual===undefined && v===null) || actual===v;
     if(yaCoincide) return;
+    const _rT = new Date().toISOString(), _rA = actual;
     setComp(estId, asigId, periodo, comp, v);
     commit(doc=>{
       const key = estId+'|'+asigId+'|'+periodo+'|'+comp;
       if(v===null) delete doc.calificaciones[key]; else doc.calificaciones[key] = v;
       doc.notasTs = doc.notasTs || {}; doc.notasTs[key] = hoyISO();
+      regNotaAdd(doc, _rT, estId, asigId, periodo, comp, v, _rA);
     });
   });
 }
@@ -11961,6 +11964,68 @@ function haceCuanto(iso){
     return 'hace ' + Math.round(horas/24) + ' d';
   }catch(e){ return ''; }
 }
+/* ===== Pestaña "Registro de notas" de la Bitácora: una línea por cada nota, todo el año lectivo ===== */
+function rnFiltrar(){
+  let L = (DB.regNotas || []).filter(r => esPropietario(currentUser) ? true : !r.h);
+  const u = getPref('rnUser',''), per = getPref('rnPer',''), au = getPref('rnAula',''), ma = getPref('rnMat',''), es = sucNorm ? sucNorm(getPref('rnEst','')) : String(getPref('rnEst','')).toLowerCase(), di = getPref('rnDia','');
+  const estMap = {}; (DB.estudiantes||[]).forEach(e=>{ estMap[e.id] = e; });
+  if(u) L = L.filter(r=>r.u===u);
+  if(per) L = L.filter(r=>String(r.p)===String(per));
+  if(ma) L = L.filter(r=>r.a===ma);
+  if(au) L = L.filter(r=>(estMap[r.e]||{}).grado===au);
+  if(di) L = L.filter(r=>String(r.t).slice(0,10)===di);
+  if(es){ const ws = es.split(/\s+/).filter(Boolean); L = L.filter(r=>{ const e = estMap[r.e]; const n = sucNorm(e ? e.nombre : ''); return ws.every(w=>n.indexOf(w)>=0); }); }
+  return L.slice().reverse();   // lo más reciente primero
+}
+function rnFila(r){
+  const e = (DB.estudiantes||[]).find(x=>x.id===r.e) || {};
+  const a = (DB.asignaturas||[]).find(x=>x.id===r.a) || {};
+  const d = (DB.docentes||[]).find(x=>x.id===r.u) || {};
+  let comp = r.c; try{ comp = bitNombreComp(r.c, e.grado, r.a, r.p) || r.c; }catch(x){}
+  const f = v => (v===null || v===undefined) ? '' : String(Math.round(v*10)/10);
+  return {fecha: fechaLegible(r.t), docente: d.nombre || '(usuario eliminado)', est: e.nombre || '(estudiante eliminado)', aula: e.grado || '', mat: a.nombre || '', per: r.p, que: comp, antes: f(r.o), ahora: r.v===null ? 'Borrada' : f(r.v)};
+}
+function rnExcel(){
+  const L = rnFiltrar();
+  if(!L.length){ showToast('No hay registros para descargar.'); return; }
+  const enc = ['Fecha y hora','Docente','Estudiante','Aula','Materia','Período','Nota de','Antes','Ahora'];
+  const filas = L.map(r=>{ const x = rnFila(r); return [x.fecha, x.docente, x.est, x.aula, x.mat, x.per, x.que, x.antes, x.ahora]; });
+  descargarXlsx('Registro de notas ' + hoyISO(), [{nombre:'Registro de notas', encabezados:enc, filas}]);
+}
+function renderBitacoraNotas(cardViejo){
+  const todos = (DB.regNotas || []).filter(r => esPropietario(currentUser) ? true : !r.h);
+  const L = rnFiltrar();
+  const lim = Number(getPref('rnLimite',200)) || 200;
+  const uIds = [...new Set(todos.map(r=>r.u))];
+  const usuarios = (DB.docentes||[]).filter(d=>uIds.indexOf(d.id)>=0 && !esPropietario(d)).slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
+  const quien = getPref('rnUser',''), per = getPref('rnPer',''), au = getPref('rnAula',''), ma = getPref('rnMat',''), di = getPref('rnDia','');
+  const hay = quien||per||au||ma||di||getPref('rnEst','');
+  const rows = L.slice(0, lim).map(r=>{ const x = rnFila(r); return `<tr>
+    <td class="mono">${esc(x.fecha)}</td><td>${esc(x.docente)}</td><td>${esc(x.est)}</td><td>${esc(x.aula)}</td><td>${esc(x.mat)}</td><td style="text-align:center;">${esc(x.per)}</td><td>${esc(x.que)}</td>
+    <td class="mono" style="text-align:center;">${esc(x.antes||'—')}</td><td class="mono" style="text-align:center;"><b>${esc(x.ahora)}</b></td></tr>`; }).join('');
+  return `
+  <div class="card" style="margin-bottom:16px;">
+    <p class="card-title">📝 Registro de notas <span class="pill pill-muted">${L.length} de ${todos.length} registro(s) del año</span></p>
+    <p class="nota-chica" style="margin:-4px 0 10px;">Una línea por cada nota que se escribe: quién, a qué hora, a quién, en qué materia y período, y qué valor tenía antes. Se conservan todos los del año lectivo.</p>
+    <div class="filters">
+      <div class="field"><label>Docente</label><select onchange="setPref('rnLimite',200); setPref('rnUser', this.value)"><option value="">Todos</option>${usuarios.map(d=>`<option value="${d.id}" ${quien===d.id?'selected':''}>${esc(d.nombre)}</option>`).join('')}</select></div>
+      <div class="field"><label>Período</label><select onchange="setPref('rnLimite',200); setPref('rnPer', this.value)"><option value="">Todos</option>${[1,2,3,4].map(p=>`<option value="${p}" ${String(per)===String(p)?'selected':''}>Período ${p}</option>`).join('')}</select></div>
+      <div class="field"><label>Aula</label><select onchange="setPref('rnLimite',200); setPref('rnAula', this.value)"><option value="">Todas</option>${((DB.config&&DB.config.grados)||[]).map(g=>`<option value="${esc(g)}" ${au===g?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
+      <div class="field"><label>Materia</label><select onchange="setPref('rnLimite',200); setPref('rnMat', this.value)"><option value="">Todas</option>${(DB.asignaturas||[]).filter(a=>!esComplemento(a)||true).map(a=>`<option value="${esc(a.id)}" ${ma===a.id?'selected':''}>${esc(a.nombre)}</option>`).join('')}</select></div>
+      <div class="field"><label>Estudiante</label><input type="text" value="${esc(getPref('rnEst',''))}" placeholder="Escribe parte del nombre" onchange="setPref('rnLimite',200); setPref('rnEst', this.value)"></div>
+      <div class="field"><label>Día</label><input type="date" value="${esc(di)}" onchange="setPref('rnLimite',200); setPref('rnDia', this.value)"></div>
+      ${hay?`<button class="btn" onclick="['rnUser','rnPer','rnAula','rnMat','rnEst','rnDia'].forEach(k=>setPref(k,''))">Quitar filtros</button>`:''}
+    </div>
+    <div class="table-wrap" style="max-height:560px; overflow:auto;">
+    <table>
+      <thead><tr><th style="width:140px;">Fecha y hora</th><th>Docente</th><th>Estudiante</th><th>Aula</th><th>Materia</th><th>Período</th><th>Nota de</th><th>Antes</th><th>Ahora</th></tr></thead>
+      <tbody>${L.length===0 ? `<tr><td colspan="9" class="empty">${todos.length?'No hay registros con esos filtros.':'Todavía no hay notas registradas. Desde esta versión, cada nota que se escribe queda aquí.'}</td></tr>` : rows}</tbody>
+    </table>
+    </div>
+    ${L.length>lim?`<div class="btn-row" style="margin-top:10px;"><button class="btn" onclick="setPref('rnLimite', ${lim+200})">Mostrar 200 más</button></div>`:''}
+  </div>
+  <details class="card" style="margin-bottom:16px; padding:12px 16px;"><summary style="cursor:pointer;"><b>🗂 Anteriores a esta versión (de la Bitácora)</b> <span class="nota-chica">— lo que se alcanzó a registrar antes</span></summary>${cardViejo}</details>`;
+}
 function renderBitacora(){
   if(!canManageAcademicData(currentUser)) return renderNoAccess();
   const todo = (DB.bitacora || []).slice().reverse()
@@ -12013,7 +12078,12 @@ function renderBitacora(){
     return '<b style="color:#B3262E;">⚠ NO SE GUARDÓ</b>';
   };
   const partesNota = l => {
-    const d = String(l.detalle||''), i = d.indexOf(': ');
+    const d = String(l.detalle||'');
+    const dup = d.match(/^Duplicó notas: (.+?) · "(.*?)" \(P(\d)\) → "(.*?)" \(P(\d)\)(?: · (\d+) notas)?$/);
+    if(dup) return {est:'Todo el aula', mat:dup[4], aula:dup[1]+' (P'+dup[5]+')', notas:'Copió notas de "'+dup[2]+'" (P'+dup[3]+')'+(dup[6]!==undefined?' · '+dup[6]+' notas':'')};
+    const vac = d.match(/^Vació las notas de origen tras duplicarlas: (.+?) · "(.*?)" \(P(\d)\)$/);
+    if(vac) return {est:'Todo el aula', mat:vac[2], aula:vac[1]+' (P'+vac[3]+')', notas:'Dejó en blanco las notas de origen'};
+    const i = d.indexOf(': ');
     const enc = (i>0 ? d.slice(0,i) : d).split(' · '), notas = i>0 ? d.slice(i+2) : '';
     if(enc.length>=3 && i>0) return {est:enc[0], mat:enc[1], aula:enc.slice(2).join(' · '), notas:notas};
     return {est:'', mat:'', aula:'', notas:d};
@@ -12029,12 +12099,41 @@ function renderBitacora(){
     .filter(x => x.docente && !esPropietario(x.docente) && (ahora - new Date(x.ultimo).getTime()) <= VENTANA_ACTIVO_MIN*60000)
     .sort((a,b) => b.ultimo.localeCompare(a.ultimo));
 
+  const cardNotasViejo = `
+  <div class="card" style="margin-bottom:16px;">
+    <p class="card-title">🗂 Anteriores a esta versión (de la Bitácora) <span class="pill pill-muted">${notasReg.length} registro(s)</span></p>
+    <p class="nota-chica" style="margin:-4px 0 10px;">Lo que quedó en la Bitácora antes de que existiera el registro por nota (puede estar incompleto y la Bitácora solo conserva los últimos ${BITACORA_MAX} movimientos).</p>
+    <div class="table-wrap" style="max-height:420px; overflow:auto;">
+    <table>
+      <thead><tr><th style="width:150px;">Fecha y hora</th>${quien?'':'<th>Docente</th>'}<th>Estudiante</th><th>Materia</th><th>Aula y período</th><th>Notas</th><th style="width:190px;">¿Se guardó?</th></tr></thead>
+      <tbody>
+        ${notasReg.length===0?`<tr><td colspan="${quien?6:7}" class="empty">Todavía no hay notas registradas en la bitácora.</td></tr>`:''}
+        ${notasReg.slice(0,150).map(l=>{ const q = partesNota(l); return `<tr>
+          <td class="mono">${esc(fechaLegible(l.ts))}</td>
+          ${quien?'':`<td>${esc(l.nombre)}</td>`}
+          ${q.est ? `<td>${esc(q.est)}</td><td>${esc(q.mat)}</td><td>${esc(q.aula)}</td><td>${esc(q.notas)}</td>` : `<td colspan="4">${esc(q.notas)} <span class="nota-chica">(registro antiguo: no guardó el estudiante ni el aula)</span></td>`}
+          <td>${estadoNotas(l)}</td></tr>`; }).join('')}
+      </tbody>
+    </table>
+    </div>
+  </div>
+  `;
+  const tabBit = getPref('bitTab','mov')==='notas' ? 'notas' : 'mov';
+  const tabsBit = `<div class="btn-row" style="margin:0 0 14px;"><button class="btn ${tabBit==='mov'?'btn-primary':''}" onclick="setPref('bitTab','mov')">Movimientos</button><button class="btn ${tabBit==='notas'?'btn-primary':''}" onclick="setPref('bitTab','notas')">📝 Registro de notas</button></div>`;
+  if(tabBit==='notas') return `
+  <div class="page-head">
+    <p class="page-eyebrow">Control interno</p>
+    <h1 class="page-title">Bitácora del sistema</h1>
+  </div>
+  ${tabsBit}
+  ${renderBitacoraNotas(cardNotasViejo)}`;
   return `
   <div class="page-head">
     <p class="page-eyebrow">Control interno</p>
     <h1 class="page-title">Bitácora del sistema</h1>
     <p class="page-desc">Registro de ingresos y cambios hechos por cada usuario. Puedes filtrar por día y por tipo de acción, o agrupar los movimientos del mismo tipo. Se conservan los últimos ${BITACORA_MAX}.</p>
   </div>
+  ${tabsBit}
   ${isAdmin(currentUser) ? `
   <div class="card" style="margin-bottom:16px;">
     <p class="card-title">Activos recientemente <span class="pill pill-muted">${activosRecientes.length}</span></p>
@@ -12074,24 +12173,6 @@ function renderBitacora(){
       </select>
     </div>
     ${(quien||accionF||diaF)?`<button class="btn" onclick="setPref('bitUser',''); setPref('bitAccion',''); setPref('bitDia','')">Quitar filtros</button>`:''}
-  </div>
-
-  <div class="card" style="margin-bottom:16px;">
-    <p class="card-title">📝 Registro de notas <span class="pill pill-muted">${notasReg.length} registro(s)</span></p>
-    <p class="nota-chica" style="margin:-4px 0 10px;">A qué hora se registró cada nota y si después se guardó. Respeta los filtros de Usuario y Día.</p>
-    <div class="table-wrap" style="max-height:420px; overflow:auto;">
-    <table>
-      <thead><tr><th style="width:150px;">Fecha y hora</th>${quien?'':'<th>Docente</th>'}<th>Estudiante</th><th>Materia</th><th>Aula y período</th><th>Notas</th><th style="width:190px;">¿Se guardó?</th></tr></thead>
-      <tbody>
-        ${notasReg.length===0?`<tr><td colspan="${quien?6:7}" class="empty">Todavía no hay notas registradas en la bitácora.</td></tr>`:''}
-        ${notasReg.slice(0,150).map(l=>{ const q = partesNota(l); return `<tr>
-          <td class="mono">${esc(fechaLegible(l.ts))}</td>
-          ${quien?'':`<td>${esc(l.nombre)}</td>`}
-          <td>${esc(q.est)}</td><td>${esc(q.mat)}</td><td>${esc(q.aula)}</td><td>${esc(q.notas)}</td>
-          <td>${estadoNotas(l)}</td></tr>`; }).join('')}
-      </tbody>
-    </table>
-    </div>
   </div>
 
   ${!quien ? `
@@ -18849,7 +18930,7 @@ function confirmarDuplicarNotas(){
       });
     });
   });
-  registrar('Calificaciones', 'Duplicó notas de "' + (origAsig?origAsig.nombre:'') + '" (P'+info.origPeriodo+') a "' + (destAsig?destAsig.nombre:'') + '" (P'+destPeriodo+')');
+  registrar('Calificaciones', 'Duplicó notas: ' + (info.grado||'') + ' · "' + (origAsig?origAsig.nombre:'') + '" (P'+info.origPeriodo+') → "' + (destAsig?destAsig.nombre:'') + '" (P'+destPeriodo+') · ' + cambios + ' notas');
   info.hecho = true;
   info.cambios = cambios;
   info.destAsigNombre = destAsig?destAsig.nombre:'';
@@ -18875,7 +18956,7 @@ function eliminarNotasOrigen(){
       Object.keys(doc.observaciones||{}).forEach(k=>{ if(k.indexOf(prefijoEst)===0) delete doc.observaciones[k]; });
     });
   });
-  registrar('Calificaciones', 'Vació las notas de origen tras duplicarlas');
+  registrar('Calificaciones', 'Vació las notas de origen tras duplicarlas: ' + (info.grado||'') + ' · "' + ((DB.asignaturas.find(a=>a.id===info.origAsigId)||{}).nombre||'') + '" (P' + info.origPeriodo + ')');
   viewState.modalDuplicarNotas = null;
   showToast('Las notas de origen quedaron en blanco.');
   render();
@@ -19708,6 +19789,8 @@ function aplicarNotasDesdeArchivo(){
     });
   });
   if(cambios.length===0){ showToast('No hay notas para aplicar — revisa que cada fila tenga un estudiante elegido y números.'); return; }
+  const _rTm = new Date().toISOString();
+  cambios.forEach(ch=>{ ch.o = getComp(ch.estId, asignatura, periodo, ch.comp); });
   commit(doc=>{
     doc.calificaciones = doc.calificaciones || {};
     doc.estados = doc.estados || {};
@@ -19715,6 +19798,7 @@ function aplicarNotasDesdeArchivo(){
       const key = ch.estId + '|' + asignatura + '|' + periodo + '|' + ch.comp;
       doc.calificaciones[key] = ch.valor;
       doc.notasTs = doc.notasTs || {}; doc.notasTs[key] = hoyISO();
+      regNotaAdd(doc, _rTm, ch.estId, asignatura, periodo, ch.comp, ch.valor, ch.o);
       if(ch.comp==='examen') crMarcarFechaExamen(ch.estId, asignatura, periodo, doc);
       const esActividad = ch.comp.indexOf('act:')===0;
       const tieneEstado = esActividad || !!(rubrosActivos().find(r=>r.key===ch.comp && r.tarea));
@@ -19966,6 +20050,24 @@ function bitNombreComp(comp, grado, asigId, periodo){
   if(r) return rec + r.nombre;
   return rec + c;
 }
+/* ===== Registro por nota: una línea por cada nota que se escribe, todo el año lectivo (no se borra con el tope de 1200 de la Bitácora) ===== */
+const REGNOTAS_MAX = 40000;
+function regNotaAdd(doc, t, estId, asigId, periodo, comp, v, o){
+  try{
+    if(!currentUser || sesionEstudiante || vistaEstudiantePreview) return;
+    const antesVacio = (o===undefined || o===null);
+    if(antesVacio && v===null) return;
+    if(!antesVacio && o===v) return;
+    doc.regNotas = doc.regNotas || [];
+    const L = doc.regNotas, u = currentUser.id;
+    for(let i=L.length-1; i>=0 && i>=L.length-30; i--){ const x = L[i]; if(x.t===t && x.u===u && x.e===estId && x.a===asigId && x.p===periodo && x.c===comp) return; }
+    const r = {t:t, u:u, e:estId, a:asigId, p:periodo, c:comp, v:v};
+    if(!antesVacio) r.o = o;
+    if(esPropietario(currentUser) && !propEnVistaDocente(currentUser)) r.h = 1;
+    L.push(r);
+    if(L.length > REGNOTAS_MAX) L.splice(0, L.length - REGNOTAS_MAX);
+  }catch(e){}
+}
 function bitNotaCambio(estId, asigId, periodo, comp, v){
   const e = (DB.estudiantes||[]).find(x=>x.id===estId) || {};
   const asig = (DB.asignaturas.find(a=>a.id===asigId)||{}).nombre || '';
@@ -19987,6 +20089,7 @@ async function updateComp_(estId, asigId, periodo, comp, value){
   const v = limpio===''? null : Math.max(0, Math.min(100, Number(limpio)));
   const key = estId+'|'+asigId+'|'+periodo+'|'+comp;
   bitNotaCambio(estId, asigId, periodo, comp, v);
+  const _regAntes = getComp(estId, asigId, periodo, comp), _regT = new Date().toISOString();
   setComp(estId, asigId, periodo, comp, v); // se refleja en pantalla de inmediato
   // Si la nota queda arriba de 70 y esa entrega tiene selector de estado
   // (una Actividad, o un rubro marcado "Con fecha") y todavía no se había
@@ -20016,6 +20119,7 @@ async function updateComp_(estId, asigId, periodo, comp, value){
   commit(doc=>{
     if(v===null) delete doc.calificaciones[key]; else doc.calificaciones[key] = v;
     doc.notasTs = doc.notasTs || {}; doc.notasTs[key] = hoyISO();
+    regNotaAdd(doc, _regT, estId, asigId, periodo, comp, v, _regAntes);
     if(comp==='examen' && v!==null) crMarcarFechaExamen(estId, asigId, periodo, doc);
     if(autoEntregada){
       if(!doc.estados) doc.estados = {};
