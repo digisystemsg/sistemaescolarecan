@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-12-1930">
+<meta name="app-version" content="2026-12-12-2030">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-12-1930';
+const APP_VERSION = '2026-12-12-2030';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1232,7 +1232,7 @@ function ahorroActivo(){
   return !!(c.saveData || c.type==='cellular' || /^(slow-2g|2g|3g)$/.test(c.effectiveType||''));
 }
 const MED = {leerMs:0, leerKB:0, escMs:0, escKB:0};
-let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0;
+let _avisoVersionMostrado = false, _ultimaRevisionVersion = 0, _forzarToken = '';
 async function revisarVersionNueva(){
   if(_avisoVersionMostrado) return;
   if(Date.now() - _ultimaRevisionVersion < (ahorroActivo() ? 1800000 : 60000)) return;
@@ -1255,6 +1255,8 @@ async function revisarVersionNueva(){
     }else{ txt = await r.text(); }
     const m = txt.match(/name="app-version" content="([^"]+)"/) || txt.match(/const APP_VERSION = '([^']+)'/);
     if(!m || m[1] === APP_VERSION) return;           // no se pudo leer o es la misma: no hace nada
+    const fz = txt.match(/name="force-update" content="([^"]+)"/);   // "forzar una vez": si la página nueva lo trae, se actualiza sola aunque ya pasó la fecha límite
+    _forzarToken = fz ? fz[1] : '';
     _versionNueva = m[1];
     autoActualizar();
   }catch(e){}
@@ -1278,12 +1280,15 @@ function autoActualizar(){
   if(!_versionNueva) return;
   /* La actualización automática solo vale hasta el 1 de diciembre de 2026; desde el 2 de diciembre se vuelve al aviso con el botón "Actualizar". */
   let hoySV = ''; try{ hoySV = new Intl.DateTimeFormat('en-CA',{timeZone:'America/El_Salvador',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); }catch(e){ hoySV = new Date().toISOString().slice(0,10); }
-  if(hoySV > '2026-12-01'){ mostrarAvisoVersion(); return; }
+  let _yaForzo = ''; try{ _yaForzo = localStorage.getItem('ecan_force_done') || ''; }catch(e){}
+  const _forzar = !!_forzarToken && _yaForzo !== _forzarToken;
+  if(hoySV > '2026-12-01' && !_forzar){ mostrarAvisoVersion(); return; }
   let ult = null; try{ ult = JSON.parse(sessionStorage.getItem('ecan_auto_upd')||'null'); }catch(e){}
   /* si ya se intentó esta misma versión hace poco y sigue igual, no se repite (evita recargas en bucle): queda el aviso */
   if(ult && ult.v === _versionNueva && Date.now() - ult.t < 180000){ mostrarAvisoVersion(); return; }
   if(_puedoActualizarYa()){
     try{ sessionStorage.setItem('ecan_auto_upd', JSON.stringify({v:_versionNueva, t:Date.now()})); }catch(e){}
+    try{ if(_forzar) localStorage.setItem('ecan_force_done', _forzarToken); }catch(e){}
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed; right:14px; bottom:14px; z-index:2147483600; background:#2E5C9A; color:#fff; padding:8px 14px; border-radius:20px; font-size:13px; box-shadow:0 2px 10px rgba(0,0,0,.25)';
     d.textContent = 'Actualizando la plataforma…';
@@ -5807,6 +5812,7 @@ function render(){
     try{ actualizarBadgeApp(); }catch(eB){}
     try{ tablasATarjetas(); }catch(eT){}
     try{ bloquearCamposPeriodo(); }catch(eP){}
+    try{ bitCtxCambio(); }catch(eC){}
     activarOrtografia();
     try{ revisarNovedades(); }catch(eN){}
   }catch(e){
@@ -7689,6 +7695,7 @@ function goTo(id){
   }
   volverDesdeSeguimiento = null;
   if(id==='asistencia'){ try{ asisAbrirHoy(); }catch(e){} }
+  try{ if(currentUser) delete _ctxUlt[currentUser.id+'|'+id]; }catch(e){}
   currentView = id; viewState = {}; render();
   bitNavegacion(id);
   guardarSesion();
@@ -11738,7 +11745,7 @@ function registrar(accion, detalle){
    Todo lo que se va haciendo (paneles, notas, hojas, sesión) se junta en memoria y se sube junto con el
    siguiente guardado, el latido de conexión o al salir: no hace guardados extra.
    Las líneas del mismo estudiante/hoja se van completando mientras no se suban, así no salen mil líneas sueltas. */
-let _navBuf = [], _navUlt = {}, _detBuf = {}, _ses = null;
+let _navBuf = [], _navUlt = {}, _detBuf = {}, _ses = null, _ctxUlt = {};
 try{ _navUlt = JSON.parse(localStorage.getItem('nav_ult')||'{}') || {}; }catch(e){ _navUlt = {}; }
 function bitRecortar(doc){
   let sobra = doc.bitacora.length - BITACORA_MAX;
@@ -11803,6 +11810,36 @@ function bitDet(accion, clave, encabezado, itemKey, itemTxt){
   }catch(e){}
 }
 /* Qué panel abrió cada persona (la misma persona y el mismo panel no se repite dentro de 20 minutos) */
+/* A qué aula · materia · período entró (Calificaciones y Hojas de tareas) */
+function bitNavCtxTexto(id){
+  try{
+    let c = null;
+    if(id==='calificaciones'){ const x = window._notasCtx; if(x && x.asigId) c = {grado:x.grado, asigId:x.asigId, periodo:x.periodo}; }
+    else if(id==='hojas'){ const x = contextoHoja(); if(x && x.asigId) c = {grado:x.grado, asigId:x.asigId, periodo:x.periodo}; }
+    if(!c) return '';
+    const a = (DB.asignaturas||[]).find(z=>z.id===c.asigId);
+    return c.grado + ' · ' + (a ? a.nombre : '') + ' (Período ' + c.periodo + ')';
+  }catch(e){ return ''; }
+}
+function bitNavPush(texto){
+  const linea = { ts:new Date(Date.now() + _navBuf.length).toISOString(), userId:currentUser.id, nombre:currentUser.nombre, accion:'Navegación', detalle:texto };
+  if(esPropietario(currentUser) && !propEnVistaDocente(currentUser)) linea.propietario = true;
+  _navBuf.push(linea);
+}
+/* Si dentro del mismo panel cambia el aula, la materia o el período, queda una línea nueva */
+function bitCtxCambio(){
+  try{
+    const id = currentView;
+    if(id!=='calificaciones' && id!=='hojas') return;
+    if(!currentUser || sesionEstudiante || vistaEstudiantePreview) return;
+    const kc = currentUser.id+'|'+id;
+    if(_ctxUlt[kc]===undefined) return;
+    const ctx = bitNavCtxTexto(id); if(!ctx || _ctxUlt[kc]===ctx) return;
+    _ctxUlt[kc] = ctx; sesAct();
+    const n = (typeof NAV_ITEMS!=='undefined' ? NAV_ITEMS : []).find(x=>x.id===id);
+    bitNavPush((n ? navLabel(n) : id) + ' · ' + ctx);
+  }catch(e){}
+}
 function bitNavegacion(id){
   try{
     if(!currentUser || sesionEstudiante || vistaEstudiantePreview) return;
@@ -11811,10 +11848,15 @@ function bitNavegacion(id){
     if(!nombre) return;
     sesAct(); if(_ses){ _ses.paneles = _ses.paneles || []; if(_ses.paneles.indexOf(nombre)<0) _ses.paneles.push(nombre); }
     const k = currentUser.id+'|'+id, ahora = Date.now();
-    if(_navUlt[k] && ahora - _navUlt[k] < 20*60*1000) return;   // el mismo panel dentro de 20 min no se repite
+    const ctx = bitNavCtxTexto(id), kc = k;
+    if(_navUlt[k] && ahora - _navUlt[k] < 20*60*1000){   // el mismo panel dentro de 20 min no se repite
+      if(ctx && _ctxUlt[kc]!==ctx) bitNavPush(nombre + ' · ' + ctx);
+      _ctxUlt[kc] = ctx; return;
+    }
+    _ctxUlt[kc] = ctx;
     _navUlt[k] = ahora;
     try{ Object.keys(_navUlt).forEach(x=>{ if(ahora-_navUlt[x] > 3600000) delete _navUlt[x]; }); localStorage.setItem('nav_ult', JSON.stringify(_navUlt)); }catch(e){}
-    const linea = { ts:new Date(ahora + _navBuf.length).toISOString(), userId:currentUser.id, nombre:currentUser.nombre, accion:'Navegación', detalle:'Entró a ' + nombre };
+    const linea = { ts:new Date(ahora + _navBuf.length).toISOString(), userId:currentUser.id, nombre:currentUser.nombre, accion:'Navegación', detalle:'Entró a ' + nombre + (ctx ? ' · ' + ctx : '') };
     if(esPropietario(currentUser) && !propEnVistaDocente(currentUser)) linea.propietario = true;   // solo la cuenta propietaria queda oculta
     _navBuf.push(linea);
   }catch(e){}
@@ -11908,6 +11950,28 @@ function renderBitacora(){
     return ' <b style="color:#B3262E;">⚠ NO SE GUARDÓ</b>';
   };
   const u = quien ? DB.docentes.find(x=>x.id===quien) : null;
+  /* Registro de notas: cuándo se registraron notas (hora de cada línea) y a qué hora se guardaron */
+  let notasReg = quien ? todo.filter(l=>l.userId===quien) : todo;
+  notasReg = notasReg.filter(l=>l.accion==='Calificaciones');
+  if(diaF) notasReg = notasReg.filter(l=>String(l.ts).slice(0,10)===diaF);
+  const horaGuardado = l => {
+    let m = ''; (DB.bitacora||[]).forEach(g=>{ if(g.accion==='Guardado' && g.userId===l.userId && String(g.ts) >= (l.sg||l.ts) && (!m || String(g.ts) < m)) m = String(g.ts); });
+    return m;
+  };
+  const horaCorta = iso => { try{ return new Date(iso).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } };
+  const estadoNotas = l => {
+    if(!l.sg) return '<span class="nota-chica">—</span>';
+    const hg = horaGuardado(l);
+    if(hg) return '<b style="color:#1F7A4D;">✓ Se guardó</b> <span class="nota-chica">a las ' + esc(horaCorta(hg)) + '</span>';
+    if(Date.now() - new Date(l.sg).getTime() < 10*60000) return '<b style="color:#B7791F;">⏳ Todavía sin guardar</b>';
+    return '<b style="color:#B3262E;">⚠ NO SE GUARDÓ</b>';
+  };
+  const partesNota = l => {
+    const d = String(l.detalle||''), i = d.indexOf(': ');
+    const enc = (i>0 ? d.slice(0,i) : d).split(' · '), notas = i>0 ? d.slice(i+2) : '';
+    if(enc.length>=3 && i>0) return {est:enc[0], mat:enc[1], aula:enc.slice(2).join(' · '), notas:notas};
+    return {est:'', mat:'', aula:'', notas:d};
+  };
 
   // "Activos recientemente": no hay conexión en vivo con el servidor, así
   // que esto es una aproximación basada en la última acción que quedó
@@ -11964,6 +12028,24 @@ function renderBitacora(){
       </select>
     </div>
     ${(quien||accionF||diaF)?`<button class="btn" onclick="setPref('bitUser',''); setPref('bitAccion',''); setPref('bitDia','')">Quitar filtros</button>`:''}
+  </div>
+
+  <div class="card" style="margin-bottom:16px;">
+    <p class="card-title">📝 Registro de notas <span class="pill pill-muted">${notasReg.length} registro(s)</span></p>
+    <p class="nota-chica" style="margin:-4px 0 10px;">A qué hora se registró cada nota y si después se guardó. Respeta los filtros de Usuario y Día.</p>
+    <div class="table-wrap" style="max-height:420px; overflow:auto;">
+    <table>
+      <thead><tr><th style="width:150px;">Fecha y hora</th>${quien?'':'<th>Docente</th>'}<th>Estudiante</th><th>Materia</th><th>Aula y período</th><th>Notas</th><th style="width:190px;">¿Se guardó?</th></tr></thead>
+      <tbody>
+        ${notasReg.length===0?`<tr><td colspan="${quien?6:7}" class="empty">Todavía no hay notas registradas en la bitácora.</td></tr>`:''}
+        ${notasReg.slice(0,150).map(l=>{ const q = partesNota(l); return `<tr>
+          <td class="mono">${esc(fechaLegible(l.ts))}</td>
+          ${quien?'':`<td>${esc(l.nombre)}</td>`}
+          <td>${esc(q.est)}</td><td>${esc(q.mat)}</td><td>${esc(q.aula)}</td><td>${esc(q.notas)}</td>
+          <td>${estadoNotas(l)}</td></tr>`; }).join('')}
+      </tbody>
+    </table>
+    </div>
   </div>
 
   ${!quien ? `
