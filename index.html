@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-12-2030">
+<meta name="app-version" content="2026-12-12-2100">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-12-2030';
+const APP_VERSION = '2026-12-12-2100';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -2133,6 +2133,7 @@ function adoptarDoc(doc){
   if(DB.ajustes.fraseSaludo === undefined) DB.ajustes.fraseSaludo = 'recuerda que lo haces increíble';
   if(DB.ajustes.mensajeBienvenida === undefined) DB.ajustes.mensajeBienvenida = '';
   if(DB.ajustes.siglas === undefined) DB.ajustes.siglas = 'ECAN';
+  try{ revisarForzarAct(); }catch(e){}
 }
 async function leerDoc(){
   // OJO: no se debe confundir "no hay ningún dato todavía" con "hubo un
@@ -5566,6 +5567,51 @@ function latirPresencia(){
 setInterval(latirPresencia, 60*1000);
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) setTimeout(latirPresencia, 2000); });
 setTimeout(latirPresencia, 6000);
+/* ===== Forzar actualización (botón de acceso total) =====
+   Quien tiene acceso total toca el botón y queda una marca en la nube (ajustes.forzarAct). Cada dispositivo con esta versión (o una más nueva)
+   la ve al sincronizar y, cuando no tiene nada a medias, se actualiza solo. Solo cuenta si la marca es posterior a cuando se abrió esa pantalla. */
+const _paginaAbiertaEn = new Date().toISOString();
+let _forzTimer = null;
+function revisarForzarAct(){
+  const f = DB && DB.ajustes && DB.ajustes.forzarAct;
+  if(!f || !f.t) return;
+  let visto = ''; try{ visto = localStorage.getItem('ecan_force_seen') || ''; }catch(e){}
+  if(f.t <= visto || f.t <= _paginaAbiertaEn) return;
+  let ult = null; try{ ult = JSON.parse(sessionStorage.getItem('ecan_forz_try')||'null'); }catch(e){}
+  if(ult && ult.t === f.t && Date.now() - ult.n < 180000) return;   // evita recargas en bucle
+  const ir = ()=>{
+    if(!_puedoActualizarYa()) return false;
+    try{ localStorage.setItem('ecan_force_seen', f.t); sessionStorage.setItem('ecan_forz_try', JSON.stringify({t:f.t, n:Date.now()})); }catch(e){}
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed; right:14px; bottom:14px; z-index:2147483600; background:#2E5C9A; color:#fff; padding:8px 14px; border-radius:20px; font-size:13px; box-shadow:0 2px 10px rgba(0,0,0,.25)';
+    d.textContent = 'Actualizando la plataforma…';
+    document.body.appendChild(d);
+    setTimeout(actualizarPlataforma, 1200);
+    return true;
+  };
+  if(ir()) return;
+  if(!_forzTimer) _forzTimer = setInterval(()=>{ if(ir()){ clearInterval(_forzTimer); _forzTimer = null; } }, 20000);
+}
+function forzarActualizacionTodos(){
+  if(!currentUser || !isAdmin(currentUser)) return;
+  const t = new Date().toISOString(), por = currentUser.nombre;
+  commit(d=>{ d.ajustes = d.ajustes || {}; d.ajustes.forzarAct = {t:t, por:por}; });
+  try{ registrar('Actualización', 'Forzó la actualización de la plataforma para todos'); }catch(e){}
+  viewState.forzarConfirmar = false;
+  showToast('Listo: cada dispositivo se actualiza solo cuando no tenga nada a medias.');
+  render();
+}
+function renderForzarActCard(){
+  if(!currentUser || sesionEstudiante || !isAdmin(currentUser)) return '';
+  const f = (DB.ajustes||{}).forzarAct;
+  return `<div class="card" style="margin-bottom:18px;">
+    <h3 style="margin:0 0 4px;">🔄 Forzar actualización</h3>
+    <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">Hace que cada persona que esté usando la plataforma se actualice sola a la última versión que subiste a GitHub. Espera a que no tenga cambios sin guardar, ventanas abiertas ni esté escribiendo. Solo funciona en dispositivos que ya tengan la versión 2026-12-12-2100 o una más nueva; los demás siguen viendo el botón "Actualizar".${f&&f.t?` <b>Última vez:</b> ${esc(fechaHoraRegistro(f.t))}${f.por?' · '+esc(f.por):''}.`:''}</p>
+    ${viewState.forzarConfirmar
+      ? `<span style="font-weight:700;margin-right:10px;">¿Seguro? Se actualizará a todos.</span><button class="btn btn-primary" onclick="forzarActualizacionTodos()">Sí, forzar</button> <button class="btn" onclick="viewState.forzarConfirmar=false; render();">Cancelar</button>`
+      : `<button class="btn btn-primary" onclick="viewState.forzarConfirmar=true; render();">🔄 Forzar actualización para todos</button>`}
+  </div>`;
+}
 function renderEnviarAviso(){
   if(!puedeEnviarAviso()) return '';
   const ult = (DB.avisos||[]).filter(a=>a.deId===currentUser.id).slice(-3).reverse();
@@ -12853,7 +12899,7 @@ function renderPanel(){
   let cuerpo = '';
   if(tab==='resumen'){
     cuerpo = fila + avisoConectar + (adm
-      ? asisTarjetaSolic() + renderPmodAdmin() + renderEnviarAviso() + filaDos + renderCierreRecCard() + renderHorariosCard() + renderAprobarBienvenidas()
+      ? asisTarjetaSolic() + renderPmodAdmin() + renderEnviarAviso() + filaDos + renderCierreRecCard() + renderHorariosCard() + renderAprobarBienvenidas() + renderForzarActCard()
       : renderMensajesNuevos().replace('class="pn-sec"','class="pn-sec" style="margin-top:0"') + renderEnviarAviso() + filaDos + renderCierreRecCard() + renderHorariosCard());
   }else if(tab==='aulas') cuerpo = aulas + asigs + renderVistaEstudianteCard();
   else if(tab==='seguridad') cuerpo = renderControlPausa() + renderCopiasSeguridad() + renderSeguridadAcceso() + renderRegistroTerminos() + renderRegistroAccesos();
