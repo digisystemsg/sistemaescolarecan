@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-12-2215">
+<meta name="app-version" content="2026-12-12-2255">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-12-2215';
+const APP_VERSION = '2026-12-12-2255';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -5490,7 +5490,7 @@ function revisarCambioClave(previa){
     if(previa){ d.remove(); showToast('Vista previa: tu contraseña no cambió.'); return; }
     ok.disabled = true; ok.textContent = 'Guardando…';
     const h = hashClave(nueva), yo = currentUser.id;
-    commit(doc=>{ const t = (doc.docentes||[]).find(x=>x.id===yo); if(t){ t.clave = h; t.claveTexto = ''; delete t.cambiarClave; } });
+    commit(doc=>{ const t = (doc.docentes||[]).find(x=>x.id===yo); if(t){ t.clave = h; t.claveTexto = nueva; delete t.cambiarClave; } });
     try{ await flush(); }catch(e){}
     if(pendientes.length > 0){
       document.getElementById('cf_error').textContent = 'No se pudo guardar. Revisa tu conexión e intenta de nuevo.';
@@ -19073,7 +19073,7 @@ function renderCalificaciones(){
   }
   const gradoInicial = gradosVisibles.find(g=>asignacionesDe(currentUser).some(a=>a.grado===g)) || gradosVisibles[0];
   const grado = getPref('califGrado', gradoInicial);
-  const asignaturasPosibles = materiasPropiasPrimero(isAdmin(currentUser) || esOrientador(currentUser, grado)
+  const asignaturasPosibles = materiasPropiasPrimero(tieneAlcanceTotal(currentUser) || esOrientador(currentUser, grado)
     ? asignaturasDeGrado(grado, true)
     : asignaturasDeGrado(grado, true).filter(s=>asignacionesDe(currentUser).some(a=>a.grado===grado && a.asignaturaId===s.id)), grado);
   const asignatura = getPref('califAsig','') && asignaturasPosibles.some(s=>s.id===getPref('califAsig','')) ? getPref('califAsig','') : (asignaturasPosibles[0] ? asignaturasPosibles[0].id : '');
