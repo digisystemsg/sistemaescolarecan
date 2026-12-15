@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-15-1600">
+<meta name="app-version" content="2026-12-15-1700">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-15-1600';
+const APP_VERSION = '2026-12-15-1700';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -18387,6 +18387,8 @@ function renderCartasRecuperacion(){
         <option value="examen" ${getPref('carTipo','ambas')==='examen'?'selected':''}>Recuperación del examen</option>
         <option value="guia" ${getPref('carTipo','ambas')==='guia'?'selected':''}>Guía extraordinaria</option>
       </select></div>
+    ${getPref('carTipo','ambas')!=='examen' ? `<div class="field"><label>Guía de recuperación</label>
+      <label class="check-chip" style="margin:0; min-height:34px;"><input type="checkbox" ${getPref('carAdjuntar','1')!=='0'?'checked':''} onchange="setPref('carAdjuntar', this.checked?'1':'0')"> Adjuntar la guía a la carta</label></div>` : ''}
     <div class="field"><label>Mostrar cartas de</label>
       <select onchange="setPref('carCriterio', this.value)">
         <option value="todas" ${getPref('carCriterio','todas')==='todas'?'selected':''}>Todas (examen o materia)</option>
@@ -18571,7 +18573,7 @@ async function guiaPaginas(k){
     const page = await pdf.getPage(i);
     /* Calidad de impresión: unos 250 puntos por pulgada (ancho ≈ 2100 px), sin pasar de 2600 px de ancho */
     const base = page.getViewport({scale: 1});
-    const vp = page.getViewport({scale: Math.min(2600/base.width, Math.max(2, 2100/base.width))});
+    const vp = page.getViewport({scale: Math.min(2000/base.width, Math.max(1.6, 1632/base.width))});
     const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
     const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0,0,cv.width,cv.height);
     await page.render({canvasContext: cx, viewport: vp}).promise;
@@ -18654,6 +18656,72 @@ function renderGuiasExtra(){
     </table></div>
   </div>`;
 }
+/* ===== PDF único: cartas (imagen de alta calidad) + guía original (PDF intacto) ===== */
+let _guiaBytesCache = {};
+async function cartasPdfUnido(cartas, htmlTxt, titulo, ventana){
+  let marco = null;
+  try{
+    await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js');
+    await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+    const PDFDocument = PDFLib.PDFDocument;
+    const ks = [...new Set(cartas.filter(c=>c.extra).map(c=>guiaKey(c.grado, c.asig.id, c.periodo)))];
+    const bytes = {}, faltan = [];
+    await Promise.all(ks.map(async gk=>{
+      const m = (DB.guiasExt||{})[gk]; let u8 = null;
+      if(m){
+        const c = _guiaBytesCache[gk];
+        if(c && c.ts===m.ts) u8 = c.u8;
+        else { u8 = await guiaBytes(gk); if(u8) _guiaBytesCache[gk] = {ts:m.ts, u8}; }
+      }
+      if(u8) bytes[gk] = u8; else { const t = gk.split('|'); faltan.push(((DB.asignaturas.find(a=>a.id===t[1])||{}).nombre||'') + ' · ' + t[0]); }
+    }));
+    if(faltan.length) showToast('Falta subir la guía de: ' + faltan.join('; ') + '. Esas cartas salen sin guía.');
+    marco = document.createElement('iframe');
+    marco.style.cssText = 'position:fixed; left:-12000px; top:0; width:900px; height:1200px; border:0;';
+    document.body.appendChild(marco);
+    const d = marco.contentDocument;
+    d.open(); d.write(htmlTxt.replace(/<script>[\s\S]*?<\/script>/g, '')); d.close();
+    await new Promise(r=>setTimeout(r, 300));
+    try{ if(d.fonts && d.fonts.ready) await d.fonts.ready; }catch(e){}
+    await Promise.all([...d.images].map(im=>im.complete ? 0 : new Promise(r=>{ im.onload = im.onerror = r; })));
+    const paginas = [...d.querySelectorAll('.pagina')];
+    if(paginas.length !== cartas.length) throw new Error('no coinciden las páginas');
+    const out = await PDFDocument.create();
+    for(let i=0;i<cartas.length;i++){
+      const cv = await html2canvas(paginas[i], {scale: 2.6, backgroundColor:'#ffffff', useCORS:true, logging:false});
+      const jpg = await new Promise(res=>cv.toBlob(res, 'image/jpeg', 0.93));
+      const img = await out.embedJpg(new Uint8Array(await jpg.arrayBuffer()));
+      const W = 612, H = 792, h = Math.min(H, W * cv.height / cv.width);
+      const pg = out.addPage([W, H]);
+      pg.drawImage(img, {x:0, y:H-h, width:W, height:h});
+      cv.width = cv.height = 0;
+      const c = cartas[i];
+      if(c.extra){
+        const u8 = bytes[guiaKey(c.grado, c.asig.id, c.periodo)];
+        if(u8){
+          const g = await PDFDocument.load(u8, {ignoreEncryption:true});
+          const cop = await out.copyPages(g, g.getPageIndices());
+          cop.forEach(p=>out.addPage(p));
+        }
+      }
+    }
+    const blob = new Blob([await out.save()], {type:'application/pdf'});
+    const url = URL.createObjectURL(blob);
+    if(ventana){ ventana.location = url; }   // Visualizar: se abre el PDF unido en la otra ventana
+    else{
+      const a = document.createElement('a'); a.href = url; a.download = String(titulo||'Cartas de recuperación').replace(/[\\/:*?"<>|]+/g,' ') + '.pdf';
+      document.body.appendChild(a); a.click(); a.remove();
+      showToast('PDF descargado: cartas con sus guías.');
+    }
+    setTimeout(()=>URL.revokeObjectURL(url), 600000);
+    return true;
+  }catch(e){
+    console.error('PDF unido', e);
+    return false;
+  }finally{
+    if(marco && marco.parentNode) marco.parentNode.removeChild(marco);
+  }
+}
 async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   const grados = misGrados(currentUser);
   const grado = (getPref('carGrado','')==='*' && grados.length>1) ? '*' : ((getPref('carGrado','') && grados.includes(getPref('carGrado',''))) ? getPref('carGrado','') : grados[0]);
@@ -18666,8 +18734,9 @@ async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   if(!v){ showToast('El navegador bloqueó la ventana emergente. Permítela e intenta de nuevo.'); return; }
   // Cartas de recuperación extraordinaria: se les adjunta la guía que subió el docente, todo en un solo PDF
   const guiasPag = {}, faltan = [];
-  const extras = cartas.filter(c=>c.extra);
-  if(extras.length){
+  const extras = getPref('carAdjuntar','1')==='0' ? [] : cartas.filter(c=>c.extra);   // sin la opción "Adjuntar la guía", la carta sale sola
+  const cargarGuiasRaster = async ()=>{
+    if(!extras.length) return;
     try{ v.document.write('<p style="font:16px Arial; padding:30px;">Preparando las cartas con sus guías de recuperación extraordinaria… esto toma unos segundos la primera vez.</p>'); }catch(e){}
     const ks = [...new Set(extras.map(c=>guiaKey(c.grado, c.asig.id, c.periodo)))];
     const resultados = await Promise.all(ks.map(gk=>guiaPaginas(gk).catch(e=>{ console.error('guía', e); return null; })));
@@ -18677,7 +18746,7 @@ async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
       else { const t = gk.split('|'); faltan.push(((DB.asignaturas.find(a=>a.id===t[1])||{}).nombre||'') + ' · ' + t[0]); }
     }
     if(faltan.length) showToast('Falta subir la guía de: ' + faltan.join('; ') + '. Esas cartas salen sin guía.');
-  }
+  };
   const cfg = crConfig();
   const aj = DB.ajustes || {};
   const q = t => String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -18719,7 +18788,7 @@ async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   const titulo = soloK ? 'Carta de recuperación - ' + cartas[0].nombre : 'Cartas de recuperación ' + (grado==='*' ? 'todas las aulas' : grado) + ' - Período ' + periodo;
   const barra = vista ? '<div class="barra"><button onclick="window.print()">Imprimir / Guardar como PDF</button></div>' : '';
   const auto = vista ? '' : '<script>window.onload=function(){setTimeout(function(){window.print();},350);};<\/script>';
-  const html = '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>' + q(titulo) + '</title><style>' +
+  const armarHtml = (conGuias) => '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>' + q(titulo) + '</title><style>' +
   '@page{ size: letter portrait; margin:0; }' +
   '*{ box-sizing:border-box; -webkit-print-color-adjust:exact; print-color-adjust:exact; }' +
   'body{ margin:0; font-family:"Berlin Sans FB","Berlin Sans FB Demi","Trebuchet MS",Arial,sans-serif; font-size:14pt; line-height:1.5; color:#111; background:#d8d8d8; }' +
@@ -18729,7 +18798,7 @@ async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   '@media print{ body{ background:#fff; } .pagina{ margin:0; } .barra{ display:none; } }' +
   '.enc{ position:relative; flex:none; height:30mm; }' +
   '.azul{ position:absolute; inset:0; background:#002060; }' +
-  '.cian{ position:absolute; top:0; right:0; width:70mm; height:100%; background:#00b0f0; clip-path:polygon(35% 0,100% 0,100% 100%,0 100%); }' +
+  '.cian{ position:absolute; top:0; right:0; width:70mm; height:100%; background:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27100%27 height=%27100%27 viewBox=%270 0 100 100%27 preserveAspectRatio=%27none%27%3E%3Cpolygon points=%2734.3,-3 104,-3 104,103 -3,103%27 fill=%27%2300b0f0%27/%3E%3C/svg%3E") no-repeat; background-size:100% 100%; }' +
   '.logo{ position:absolute; left:12mm; top:4mm; height:22mm; width:22mm; object-fit:contain; background:#fff; border-radius:50%; }' +
   '.enc-txt{ position:absolute; left:40mm; top:0; bottom:0; display:flex; align-items:center; color:#fff; font-weight:bold; font-size:15px; letter-spacing:.5px; max-width:105mm; line-height:1.2; }' +
   '.cuerpo{ flex:1; padding:8mm 20mm 6mm; text-align:justify; }' +
@@ -18745,7 +18814,15 @@ async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   '.verde{ position:absolute; left:0; right:0; bottom:0; height:8mm; background:#3bb76a; }' +
   '.gpag{ width:215.9mm; height:277mm; margin:0 auto 14px; background:#fff; page-break-after:always; display:flex; align-items:center; justify-content:center; } .gpag img{ max-width:100%; max-height:100%; object-fit:contain; }' +
   '@media print{ .gpag{ margin:0; height:278mm; } }' +
-  '</style></head><body>' + barra + cartas.map(c=>pagina(c) + (c.extra ? paginaGuia(c) : '')).join('') + auto + '</body></html>';
+  '</style></head><body>' + barra + cartas.map(c=>pagina(c) + (c.extra && conGuias ? paginaGuia(c) : '')).join('') + (conGuias ? auto : '') + '</body></html>';
+  // Descarga directa: la guía se une como PDF original (sin perder calidad) y es mucho más rápida
+  if(extras.length){
+    try{ v.document.write('<p style="font:16px Arial; padding:30px;">Preparando el PDF con las cartas y sus guías… puede tardar unos segundos.</p>'); }catch(e){}
+    const ok = await cartasPdfUnido(cartas, armarHtml(false), titulo, vista ? v : null);
+    if(ok){ if(!vista){ try{ v.close(); }catch(e){} } return; }
+  }
+  await cargarGuiasRaster();
+  const html = armarHtml(true);
   v.document.open();
   v.document.write(html);
   v.document.close();
