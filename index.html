@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-15-1830">
+<meta name="app-version" content="2026-12-15-1940">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-15-1830';
+const APP_VERSION = '2026-12-15-1940';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -8006,7 +8006,7 @@ function sucVisibles(u){
   return (sucVeTodos(u) ? todos : todos.filter(s=>s.docenteId===u.id)).sort((a,b)=>(b.numero||0)-(a.numero||0) || String(b.ts).localeCompare(String(a.ts)));
 }
 function sucBorr(){
-  if(!viewState.sucBorr) viewState.sucBorr = {periodo:condPeriodoActual(), grado:'', asigId:'', ests:[], fecha:new Date().toISOString().slice(0,10), hora:'', lugar:'', tipo:SUC_TIPOS[0], avisos:[], desc:''};
+  if(!viewState.sucBorr) viewState.sucBorr = {periodo:condPeriodoActual(), grado:'', asigId:'', ests:[], fecha:new Date().toISOString().slice(0,10), hora:'', lugar:'', tipo:SUC_TIPOS[0], avisos:[], avisosNota:'', desc:''};
   return viewState.sucBorr;
 }
 function sucSet(campo, valor){
@@ -8053,7 +8053,8 @@ function sucFormulario(){
       <div class="field"><label>Tipo de suceso</label>
         <select onchange="sucSet('tipo', this.value)">${SUC_TIPOS.map(t=>`<option ${b.tipo===t?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
     </div>
-    <div class="field"><label>A quién se avisó</label><div class="rep-opciones">${SUC_AVISOS.map(t=>`<label class="check-chip"><input type="checkbox" ${b.avisos.indexOf(t)>=0?'checked':''} onchange="sucAlternar('avisos','${esc(t)}',this.checked)"> ${esc(t)}</label>`).join('')}</div></div>
+    <div class="field"><label>A quién se avisó</label><div class="rep-opciones">${SUC_AVISOS.map(t=>`<label class="check-chip"><input type="checkbox" ${b.avisos.indexOf(t)>=0?'checked':''} onchange="sucAlternar('avisos','${esc(t)}',this.checked)"> ${esc(t)}</label>`).join('')}</div>
+      <textarea rows="2" style="margin-top:8px;" placeholder="Comentario (opcional): a quién más se avisó, cómo, a qué hora, qué respondió…" oninput="sucSet('avisosNota', this.value)">${esc(b.avisosNota||'')}</textarea></div>
     <div class="field"><label>Descripción del suceso</label>
       <textarea id="suc_desc" rows="7" placeholder="Escribe lo sucedido como prefieras: qué pasó, qué se hizo y el seguimiento. Describe el hecho con precisión y sin juicios de valor." oninput="sucSet('desc', this.value)">${esc(b.desc)}</textarea></div>
     <div class="field"><label>Fotografía (opcional)</label><input type="file" id="suc_imagen" accept="image/*">
@@ -8110,7 +8111,7 @@ function sucDelFormulario(){
   const asig = DB.asignaturas.find(a=>a.id===b.asigId);
   return {id:'previo', numero:0, ts:new Date().toISOString(), periodo:b.periodo, grado:b.grado, asigId:b.asigId, asigNombre:asig?asig.nombre:'',
     estIds:ests.map(e=>e.id), estudiantes:ests.map(e=>apellidosDe(e)+', '+nombresDe(e)), fecha:b.fecha, hora:b.hora, lugar:b.lugar, tipo:b.tipo,
-    avisos:b.avisos.slice(), descripcion:b.desc.trim(), imagen:null, docente:currentUser.nombre, docenteId:currentUser.id};
+    avisos:b.avisos.slice(), avisosNota:String(b.avisosNota||'').trim(), descripcion:b.desc.trim(), imagen:null, docente:currentUser.nombre, docenteId:currentUser.id};
 }
 function sucVistaPrevia(){ const s = sucDelFormulario(); if(!s.grado){ showToast('Elige el aula primero.'); return; } imprimirSucesos([s], 'VISTA PREVIA — Registro de suceso', true); }
 function sucDescargarForm(){ const s = sucDelFormulario(); if(!s.grado){ showToast('Elige el aula primero.'); return; } imprimirSucesos([s], 'REGISTRO DE SUCESO ' + s.grado); }
@@ -8185,7 +8186,7 @@ function hojaSucesoHtml(s, aj, q){
     <div class="cabbox">${aj.logo?`<img src="${aj.logo}" class="logo" style="width:52px;height:52px;">`:''}
       <div class="cabtxt">
         <p style="margin:0 0 4px;font-weight:bold;font-size:12pt;color:#14284B;">${q((aj.nombreColegio||'').toUpperCase())}</p>
-        <p class="reinc" style="text-align:left;">${q(num)} <b class="cod">SU</b></p>
+        <p class="reinc" style="text-align:left;">${q(num)} <b class="cod">RS</b></p>
         <p class="dato"><b>Estudiante(s):</b> <span class="lin ancho">${q((s.estudiantes||[]).join(' · '))}</span></p>
         <p class="dato"><b>Grado:</b> <span class="lin" style="min-width:80px">${q(s.grado||'')}</span> &nbsp; <b>Período:</b> <span class="lin" style="min-width:70px">${q(ROM[s.periodo]||'')}</span> &nbsp; <b>Materia:</b> <span class="lin" style="min-width:100px">${q(s.asigNombre||'')}</span></p>
         ${s.ts&&s.id!=='previo'?`<p style="margin:2px 0 0;font-size:7.5pt;color:#555;">Realizado: ${q(fechaLegible(s.ts))}</p>`:''}
@@ -8196,6 +8197,7 @@ function hojaSucesoHtml(s, aj, q){
       <p class="dato"><b>Tipo de suceso:</b> <span class="lin medio">${q(s.tipo||'')}</span></p>
       <p class="titm">Se avisó a</p>
       <div class="opcs">${SUC_AVISOS.map(t=>op(t, (s.avisos||[]).indexOf(t)>=0)).join('')}</div>
+      ${s.avisosNota?`<p class="dato" style="margin-top:4px;"><b>Comentario:</b> ${q(s.avisosNota).replace(/\n/g,'<br>')}</p>`:''}
       <div class="cajaredonda" style="flex:1 1 auto;"><p class="titm">Descripción del suceso</p>${lineasRep(s.descripcion||'', 15, q)}
         ${s.imagen?`<div style="text-align:center;margin-top:8px;"><img src="${s.imagen}" style="max-width:100%;max-height:60mm;"></div>`:''}</div>
       <p class="titm">Firmas</p>
@@ -17839,12 +17841,17 @@ function renderBoletaEstudiante(est, grado, forzarSoloLectura){
   const asigs = asignaturasBoleta(grado);
   const aj = DB.ajustes || {};
   const edit = forzarSoloLectura ? false : puedeEditarBoleta(grado);
+  const editCfg = edit && tieneAlcanceTotal(currentUser);   // criterios y escala: solo acceso total
   const gInfo = studentInfo(est.id, grado);
   const vis = periodosBoleta();
   const finalGlobal = finalGlobalVisible(est.id, grado, vis);
 
   const n1 = v => v===null||v===undefined ? '' : v.toFixed(0);
   const rj = v => (v===null || v===undefined) ? '' : (Math.round(v) < 70 ? ' bol-rojo' : (Math.round(v) >= 90 ? ' bol-alto' : ''));   // menores de 70 en rojo, 90 o más en verde
+  const campoCfg = (valor, onchange, ancho, centro) => editCfg
+    ? `<input class="bol-in" style="${ancho?'width:'+ancho+';':''}${centro?'text-align:center;':''}"
+        value="${esc(valor)}" onchange="${onchange}">`
+    : esc(valor);
   const campo = (valor, onchange, ancho, centro) => edit
     ? `<input class="bol-in" style="${ancho?'width:'+ancho+';':''}${centro?'text-align:center;':''}"
         value="${esc(valor)}" onchange="${onchange}">`
@@ -17949,8 +17956,8 @@ function renderBoletaEstudiante(est, grado, forzarSoloLectura){
       </div>
 
       <div class="boleta-col-lateral">
-        ${bloqueCriterios('CASILLAS PADRES', cfg.casillasPadres, dat.padres, est.id, 'padres', edit)}
-        ${bloqueCriterios('EVALUACIÓN DE CONDUCTA DEL ESTUDIANTE', cfg.conducta, dat.conducta, est.id, 'conducta', edit)}
+        ${bloqueCriterios('CASILLAS PADRES', cfg.casillasPadres, dat.padres, est.id, 'padres', edit, editCfg)}
+        ${bloqueCriterios('EVALUACIÓN DE CONDUCTA DEL ESTUDIANTE', cfg.conducta, dat.conducta, est.id, 'conducta', edit, editCfg)}
 
         <table class="bol-mini" id="bol_nota_conducta">
           <thead><tr><th colspan="2">NOTA DE CONDUCTA</th></tr></thead>
@@ -17962,66 +17969,72 @@ function renderBoletaEstudiante(est, grado, forzarSoloLectura){
         </table>
 
         <table class="bol-mini">
-          <thead><tr><th colspan="${edit?3:2}">ESCALA DE EVALUACIÓN</th></tr></thead>
+          <thead><tr><th colspan="${editCfg?3:2}">ESCALA DE EVALUACIÓN</th></tr></thead>
           <tbody>
             ${cfg.escala.map((e,i)=>`
               <tr>
-                <td>${campo(e.nombre, "editarEscala("+i+",'nombre',this.value)", '100%')}</td>
-                <td class="bol-num col-valor">${campo(e.rango, "editarEscala("+i+",'rango',this.value)", '100%', true)}</td>
-                ${edit?`<td class="col-x"><button class="icon-btn" onclick="quitarEscala(${i})">×</button></td>`:''}
+                <td>${campoCfg(e.nombre, "editarEscala("+i+",'nombre',this.value)", '100%')}</td>
+                <td class="bol-num col-valor">${campoCfg(e.rango, "editarEscala("+i+",'rango',this.value)", '100%', true)}</td>
+                ${editCfg?`<td class="col-x"><button class="icon-btn" onclick="quitarEscala(${i})">×</button></td>`:''}
               </tr>`).join('')}
           </tbody>
         </table>
-        ${edit?`<div class="btn-row"><button class="btn btn-sm" onclick="agregarEscala()">+ Fila de escala</button></div>`:''}
+        ${editCfg?`<div class="btn-row"><button class="btn btn-sm" onclick="agregarEscala()">+ Fila de escala</button></div>`:''}
       </div>
     </div>
     ${edit?`<p class="nota-chica">Los criterios, la escala y las firmas quedan guardados como valor por defecto para las siguientes boletas.</p>`:''}
   </div>`;
 }
 /* Tabla de criterios con su casilla de letra, ambos editables */
-function bloqueCriterios(titulo, lista, valores, estId, grupo, edit){
+function bloqueCriterios(titulo, lista, valores, estId, grupo, edit, editCfg){
   return `
   <table class="bol-mini">
-    <thead><tr><th colspan="${edit?3:2}">${esc(titulo)}</th></tr></thead>
+    <thead><tr><th colspan="${editCfg?3:2}">${esc(titulo)}</th></tr></thead>
     <tbody>
       ${lista.map((txt,i)=>`
         <tr>
-          <td>${edit
+          <td>${editCfg
             ? `<input class="bol-in" value="${esc(txt)}" onchange="editarCriterio('${grupo}',${i},this.value)">`
             : esc(txt)}</td>
           <td class="bol-num col-valor">${edit
             ? `<input class="bol-in" style="text-align:center;" value="${esc(valores[i]||'')}"
                  onchange="setBoletaDato('${estId}','${grupo}','${i}',this.value)">`
             : esc(valores[i]||'')}</td>
-          ${edit?`<td class="col-x"><button class="icon-btn" onclick="quitarCriterio('${grupo}',${i})">×</button></td>`:''}
+          ${editCfg?`<td class="col-x"><button class="icon-btn" onclick="quitarCriterio('${grupo}',${i})">×</button></td>`:''}
         </tr>`).join('')}
     </tbody>
   </table>
-  ${edit?`<div class="btn-row" style="margin:-2px 0 4px;"><button class="btn btn-sm" onclick="agregarCriterio('${grupo}')">+ Agregar criterio</button></div>`:''}`;
+  ${editCfg?`<div class="btn-row" style="margin:-2px 0 4px;"><button class="btn btn-sm" onclick="agregarCriterio('${grupo}')">+ Agregar criterio</button></div>`:''}`;
 }
 function editarCriterio(grupo, i, valor){
+  if(!tieneAlcanceTotal(currentUser)){ showToast('Solo las personas con acceso total pueden cambiar los criterios y la escala.'); return; }
   const limpio = (valor||'').trim();
   if(!limpio) return;
   guardarBoletaCfg(c=>{ const lista = grupo==='padres' ? c.casillasPadres : c.conducta; lista[i] = limpio; });
   render();
 }
 function agregarCriterio(grupo){
+  if(!tieneAlcanceTotal(currentUser)){ showToast('Solo las personas con acceso total pueden cambiar los criterios y la escala.'); return; }
   guardarBoletaCfg(c=>{ (grupo==='padres' ? c.casillasPadres : c.conducta).push('Nuevo criterio'); });
   render();
 }
 function quitarCriterio(grupo, i){
+  if(!tieneAlcanceTotal(currentUser)){ showToast('Solo las personas con acceso total pueden cambiar los criterios y la escala.'); return; }
   guardarBoletaCfg(c=>{ (grupo==='padres' ? c.casillasPadres : c.conducta).splice(i,1); });
   render();
 }
 function editarEscala(i, campo, valor){
+  if(!tieneAlcanceTotal(currentUser)){ showToast('Solo las personas con acceso total pueden cambiar los criterios y la escala.'); return; }
   guardarBoletaCfg(c=>{ if(c.escala[i]) c.escala[i][campo] = (valor||'').trim(); });
   render();
 }
 function agregarEscala(){
+  if(!tieneAlcanceTotal(currentUser)){ showToast('Solo las personas con acceso total pueden cambiar los criterios y la escala.'); return; }
   guardarBoletaCfg(c=>{ c.escala.push({nombre:'NUEVO NIVEL', rango:'0-0'}); });
   render();
 }
 function quitarEscala(i){
+  if(!tieneAlcanceTotal(currentUser)){ showToast('Solo las personas con acceso total pueden cambiar los criterios y la escala.'); return; }
   guardarBoletaCfg(c=>{ c.escala.splice(i,1); });
   render();
 }
@@ -18917,7 +18930,7 @@ async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   const armarHtml = (conGuias) => '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>' + q(titulo) + '</title><style>' +
   '@page{ size: letter portrait; margin:0; }' +
   '*{ box-sizing:border-box; -webkit-print-color-adjust:exact; print-color-adjust:exact; }' +
-  'body{ margin:0; font-family:"Berlin Sans FB","Berlin Sans FB Demi","Trebuchet MS",Arial,sans-serif; font-size:14pt; line-height:1.5; color:#111; background:#d8d8d8; }' +
+  'body{ margin:0; font-family:"Berlin Sans FB","Berlin Sans FB Demi","Trebuchet MS",Arial,sans-serif; font-size:14pt; line-height:1.41; color:#111; background:#d8d8d8; }' +
   '.barra{ position:sticky; top:0; z-index:5; background:#002060; padding:8px; text-align:center; } .barra button{ font-size:14px; padding:8px 18px; cursor:pointer; }' +
   '.pagina{ position:relative; width:215.9mm; min-height:277mm; margin:0 auto 14px; background:#fff; display:flex; flex-direction:column; page-break-after:always; }' +
   '.pagina:last-of-type{ page-break-after:auto; }' +
@@ -18927,13 +18940,13 @@ async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   '.cian{ position:absolute; top:0; right:0; width:70mm; height:100%; background:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27100%27 height=%27100%27 viewBox=%270 0 100 100%27 preserveAspectRatio=%27none%27%3E%3Cpolygon points=%2734.3,-3 104,-3 104,103 -3,103%27 fill=%27%2300b0f0%27/%3E%3C/svg%3E") no-repeat; background-size:100% 100%; }' +
   '.logo{ position:absolute; left:12mm; top:4mm; height:22mm; width:22mm; object-fit:contain; background:#fff; border-radius:50%; }' +
   '.enc-txt{ position:absolute; left:40mm; top:0; bottom:0; display:flex; align-items:center; color:#fff; font-weight:bold; font-size:15px; letter-spacing:.5px; max-width:105mm; line-height:1.2; }' +
-  '.cuerpo{ flex:1; padding:8mm 20mm 6mm; text-align:justify; }' +
+  '.cuerpo{ flex:1; padding:6mm 20mm 4mm; text-align:justify; }' +
   '.cuerpo p{ margin:0 0 8px; } .der{ text-align:right; margin-bottom:0 !important; } .fecha{ margin-bottom:12px !important; }' +
   '.t{ width:100%; max-width:100%; table-layout:fixed; border-collapse:collapse; margin:6px 0 26px; font-family:Arial,Helvetica,sans-serif; font-size:13px; } .t td{ border:1px solid #002060; padding:4px 3px; text-align:center; overflow-wrap:break-word; } .t tr:nth-child(n+2) td:first-child{ width:22%; }' +
-  '.t tr:first-child td{ background:#e8f1fb; color:#002060; } .t tr.th td{ background:#002060; color:#fff; font-weight:bold; } .t tr.th td.prom{ background:#00b0f0; }' +
+  '.t tr:first-child td{ background:#e8f1fb; color:#002060; font-size:17px; padding:6px 4px; } .t tr:first-child td b{ font-size:19px; } .t tr.th td{ background:#002060; color:#fff; font-weight:bold; } .t tr.th td.prom{ background:#00b0f0; }' +
   '.t .dt td{ font-weight:bold; font-size:17px; } .t .dt td.mat{ font-size:13px; } .t .dt td.prom{ background:#d6f2fd; color:#002060; } .t .dt td.mat{ color:#002060; } .rojo{ color:#e00000 !important; }' +
   'mark{ background:none; color:#002060; font-weight:bold; }' +
-  '.firma{ margin-top:22px; text-align:left; } .firma p{ margin:0; }' +
+  '.firma{ margin-top:72px; text-align:left; } .firma p{ margin:0; }' +
   '.pie{ position:relative; flex:none; height:30mm; }' +
   '.pie-in{ display:flex; gap:10mm; padding:4mm 14mm 0; font-size:10px; line-height:1.3; color:#002060; font-family:Arial,sans-serif; } .pie-in div{ flex:1; }' +
   '.p1 b{ font-size:11px; } .p1 span{ color:#00b0f0; font-weight:bold; }' +
