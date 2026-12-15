@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-15-1030">
+<meta name="app-version" content="2026-12-15-1045">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-15-1030';
+const APP_VERSION = '2026-12-15-1045';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1803,7 +1803,7 @@ function sesionVencida(){
 }
 async function loginServidor(usuario, clave, propietaria){
   const r = await conLimite(fetch(getSyncUrl() + '?v=' + VERSION_APP + '&accion=login', {method:'POST', redirect:'follow',
-    headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({usuario, clave, propietaria:!!propietaria})}), 15000);
+    headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({usuario, clave, propietaria:!!propietaria})}), 30000);
   if(!r.ok) throw new Error('HTTP ' + r.status);
   const d = JSON.parse(await r.text());
   if(d && d.pausa === true){ mostrarPausa(d.mensaje); return {pausa:true}; }
@@ -1859,6 +1859,7 @@ async function nubeLeer(){
     versionRechazada = true;
     throw new Error('version');
   }
+  if(doc && doc.error === true && !doc.estudiantes) throw new Error('el servidor no pudo leer los datos');   // nunca tomar un error como si fuera la base
   versionRechazada = false;
   return (doc && doc.vacio) ? null : doc;
 }
