@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-12-2255">
+<meta name="app-version" content="2026-12-15-0830">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -191,7 +191,7 @@
     background:transparent; border-radius:4px; }
   .bol-in:hover{ border-color:var(--line); background:#fff; }
   .bol-in:focus{ border-color:var(--primary); background:#fff; }
-  .bol-obs{ border:1px solid var(--line-strong); border-radius:6px; padding:9px 11px;
+  .bol-obs{ border:1px solid var(--line-strong); border-radius:6px; padding:9px 11px calc(9px + 0.5cm);
     font-size:12.5px; line-height:1.5; margin:12px 0 14px; }
   .boleta-col .boleta-firmas{ margin-top:auto; }
   .bol-obs-txt{ overflow:hidden; }
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-12-2255';
+const APP_VERSION = '2026-12-15-0830';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1323,6 +1323,10 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
+  {v:'2026-12-15-0830', items:[
+    {t:'Observaciones de la boleta', x:'Tienen 0.5 cm más de espacio y un límite de 924 caracteres: un contador te avisa cuando llegas. Si ya llenaste la Caracterización, aparece una sugerencia de comentario con lo que marcaste. El porcentaje de inasistencia se puede corregir aunque salga solo de Asistencia.', panel:'boletas', prefs:{bolTab:'boletas'}, target:'.bol-obs', para:'orientador'},
+    {t:'Asistencia en la Caracterización', x:'Nueva fila "Asistencia": el comentario sale solo de la lista de asistencia. Si todavía no hay lista, eliges una opción.', panel:'boletas', prefs:{bolTab:'caract'}, target:'#bol_tab_caract', para:'orientador'}
+  ]},
   {v:'2026-12-11-1300', items:[
     {t:'Registro de sucesos', x:'Nuevo panel para dejar constancia de acontecimientos que no son una falta disciplinaria: un accidente, un problema de salud, un daño, una situación con la familia. Escribes la descripción como prefieras, marcas a quién se avisó y puedes descargarlo en PDF con el logo de la escuela. En Historial lo filtras por período, aula, estudiante, materia o tipo.', panel:'sucesos', para:'todos'}
   ]},
@@ -6561,8 +6565,22 @@ function inasBoleta(estId, grado, p){
   if(!asisEnBoleta(grado, p)) return {texto:man, auto:false};
   let c = null; try{ c = asisConteoEst(grado, p, estId); }catch(e){}
   if(!c || !c.total) return {texto:man, auto:false};
+  const ed = String((((boletaDatos(estId)||{}).inasEdit)||{})[p] || '').trim();   // el orientador corrigió el porcentaje automático
+  if(ed) return {texto:ed, auto:true, editado:true, autoTxt:asisTextoBoleta(c)};
   return {texto:asisTextoBoleta(c), auto:true};
 }
+/* Corrige el porcentaje de inasistencia que salió solo de Asistencia (vacío o igual al automático = volver al automático) */
+function setInasBoleta(estId, grado, p, valor){
+  let v = String(valor||'').trim().replace(',', '.');
+  if(/^\d+(\.\d+)?$/.test(v)) v += '%';
+  let auto = '';
+  try{ auto = asisPorcentajeTexto(asisConteoEst(grado, p, estId)); }catch(e){}
+  if(v === auto) v = '';
+  if(v && !/^\d+(\.\d+)?\s*%$/.test(v)){ showToast('Escribe solo el porcentaje, por ejemplo 8%.'); render(); return; }
+  setBoletaDato(estId, 'inasEdit', String(p), v);
+  render();
+}
+function asisPorcentajeTexto(c){ return Math.round(asisPorcentaje(c))+'%'; }
 /* Al imprimir o guardar la boleta solo va el porcentaje (en pantalla se ven también los días) */
 function inasBoletaImpresa(estId, grado, p){
   const t = String(inasBoleta(estId, grado, p).texto || '');
@@ -16450,6 +16468,8 @@ const CAR_ESQUEMA = [
     {key:'higiene', label:'Se evidencian hábitos de higiene personal', tipo:'radio', ops:['Nunca','A veces','Siempre']},
     {key:'cabello', label:'Presenta su cabello según la normativa escolar', tipo:'radio', ops:['Nunca','A veces','Siempre']},
     {key:'uniforme', label:'Uniforme completo, según horario.', tipo:'radio', ops:['Nunca','A veces','Siempre']}]},
+  {area:'Asistencia', filas:[
+    {key:'asist', label:'Asistencia del estudiante (si falta)', tipo:'asist', ops:['Asiste con regularidad','Falta de vez en cuando','Falta con frecuencia','Sus faltas son justificadas','Llega tarde con frecuencia']}]},
   {area:'Padres de familia', filas:[
     {key:'p_eventos', label:'Apoyo en eventos extracurriculares', tipo:'radio', ops:['No','A veces','Siempre']},
     {key:'p_agenda', label:'Revisión y firma de agenda diaria', tipo:'radio', ops:['No','A veces','Siempre']},
@@ -16461,6 +16481,25 @@ const CAR_ESQUEMA = [
 ];
 const CAR_PUNTO_CORTE = 7;   // la ficha impresa se parte después de "Debilidades" (área n.º 6)
 const CAR_COLORES = ['#1f5f8b','#e8793a','#2e7d32','#2aa7e0','#7cb342','#8e44ad','#c0392b','#16a085','#f1c40f','#34495e','#d35400','#95a5a6'];
+/* Asistencia en la caracterización: el comentario sale solo de Asistencia cuando hay lista tomada en el período;
+   si no hay (o no está completa), el docente elige una de las opciones. */
+function carAsistenciaInfo(estId, p, grado){
+  let c = null; try{ c = asisConteoEst(grado, p, estId); }catch(e){}
+  if(!c || !c.total) return null;
+  return c;
+}
+function carAsistenciaTexto(estId, p, grado){
+  const c = carAsistenciaInfo(estId, p, grado);
+  if(!c) return '';
+  const pct = Math.round(c.A / c.total * 100);
+  const partes = [];
+  if(c.A) partes.push(c.A+' inasistencia'+(c.A===1?'':'s')+' sin justificar ('+pct+'%)');
+  if(c.J) partes.push(c.J+' ausencia'+(c.J===1?'':'s')+' justificada'+(c.J===1?'':'s'));
+  if(c.T) partes.push(c.T+' llegada'+(c.T===1?'':'s')+' tarde');
+  if(!partes.length) return 'Asiste con regularidad: no registra inasistencias ni llegadas tarde en '+(c.total===1?'el único día':'los '+c.total+' días')+' de clase con lista del período.';
+  const cierre = pct<=5 ? 'En general su asistencia es buena.' : pct<=10 ? 'Se recomienda cuidar la asistencia.' : 'Sus ausencias afectan su aprendizaje; se recomienda que asista con más regularidad.';
+  return 'En '+c.total+(c.total===1?' día':' días')+' de clase registra '+partes.join(', ').replace(/, ([^,]*)$/, ' y $1')+'. '+cierre;
+}
 function carDatos(){ if(!DB.caract) DB.caract = {}; return DB.caract; }
 function carFichaRaw(estId, p){ return ((carDatos().datos||{})[estId+'|'+p]) || {}; }
 /* Ficha con conducta e inasistencias automáticas: si el orientador no escribió nada,
@@ -16648,7 +16687,7 @@ function carFechaPeriodo(p, campo, valor){
 function carClavesArea(area){
   const claves = {v:[], c:[], t:[]};
   area.filas.forEach(f=>{
-    if(f.tipo==='radio') claves.v.push(f.key);
+    if(f.tipo==='radio' || f.tipo==='asist') claves.v.push(f.key);
     if(f.tipo==='check') claves.c.push(f.key);
     if(f.tipo==='texto') claves.t.push(f.key);
     if(f.otro) claves.t.push(f.otro);
@@ -16776,6 +16815,13 @@ function renderCaracterizacion(){
   <p class="nota-chica">Las notas y los reportes (F1, F2, F3, CV) salen solos de la plataforma. Conducta, inasistencias y llegadas tardías se escriben a mano. Las materias que el grado no recibe no aparecen, y si agregas una materia al grado, aparece sola.</p>`;
 
   const celdaOps = (f, d)=>{
+    if(f.tipo==='asist'){
+      const t = est ? carAsistenciaTexto(est.id, p, grado) : '';
+      if(t) return `<div style="font-size:13px;"><b>Automático según Asistencia:</b> ${esc(t)}</div>`;
+      const sel = [ (d.v||{})[f.key] ];
+      return `<div class="nota-chica" style="margin:0 0 4px;">Todavía no hay lista de asistencia de este período para este estudiante. Elija una opción:</div>
+        <div style="display:flex; flex-wrap:wrap; gap:4px 16px; align-items:center;">${f.ops.map((op,i)=>`<label class="check-chip" style="margin:0;"><input type="checkbox" data-ck="${f.key}" ${dis} ${sel.includes(op)?'checked':''} onchange="carRadio(this,'${est.id}',${p},'${f.key}',${i})"> ${esc(op)}</label>`).join('')}</div>`;
+    }
     if(f.tipo==='texto'){
       const editado = d.t && d.t[f.key]!==undefined;
       return `<textarea id="car_t_${f.key}" rows="3" ${dis} style="width:100%;" onchange="carTexto('${estId}',${p},'${f.key}',this.value)">${esc(carValorTexto(estId,p,f.key,grado))}</textarea>
@@ -17165,7 +17211,8 @@ function caractHtml(grado, p, vista){
   const marca = (sel, op) => (sel.includes(op) ? '☒' : '☐') + ' ' + q(op);
   const filaFicha = (a, f, i, d, e)=>{
     let celda = '';
-    if(f.tipo==='texto') celda = q(carValorTexto(e.id,p,f.key,grado));
+    if(f.tipo==='asist') celda = q(carAsistenciaTexto(e.id,p,grado) || ((d.v||{})[f.key]||''));
+    else if(f.tipo==='texto') celda = q(carValorTexto(e.id,p,f.key,grado));
     else if(f.tipo==='materias') celda = `<b>Fortaleza:</b> ${q(carValorTexto(e.id,p,'fortaleza',grado))} &nbsp;&nbsp; <b>A reforzar:</b> ${q(carValorTexto(e.id,p,'reforzar',grado))}`;
     else{
       const sel = f.tipo==='radio' ? [ (d.v||{})[f.key] ] : ((d.c||{})[f.key]||[]);
@@ -17327,7 +17374,7 @@ function boletaDatos(estId){
   const d = (DB.boletaDatos || {})[estId] || {};
   return {
     padres: d.padres || {}, conducta: d.conducta || {},
-    notaConducta: d.notaConducta || {}, inasistencias: d.inasistencias || {},
+    notaConducta: d.notaConducta || {}, inasistencias: d.inasistencias || {}, inasEdit: d.inasEdit || {},
     observaciones: d.observaciones || ''
   };
 }
@@ -17443,6 +17490,46 @@ function bolSugerenciaDisponible(grado, p){
   const tercero = gradoClave(grado) === 3;
   return p >= ((tercero || desdeP1Anio()) ? 1 : 2);
 }
+/* ---- Comentario sugerido a partir de la Caracterización llenada (no usa datos de familia, salud ni emociones) ---- */
+function carFichaLlena(estId, p){
+  const d = carFichaRaw(estId, p);
+  return Object.keys(d.v||{}).length + Object.keys(d.c||{}).length >= 5;
+}
+function bolSugerirDesdeCaract(est, grado, p){
+  if(!carFichaLlena(est.id, p)) return '';
+  const d = carFichaRaw(est.id, p), v = d.v||{}, c = d.c||{};
+  const nom = (nombresDe(est).split(' ')[0] || 'El estudiante');
+  const unir = a => a.length<=1 ? (a[0]||'') : a.slice(0,-1).join(', ')+' y '+a[a.length-1];
+  const bien = [], mejora = [];
+  if(v.actitud==='Positiva') bien.push('mantiene una actitud positiva en el aula'); else if(v.actitud==='Negativa') mejora.push('mejorar su actitud en el aula');
+  if(v.normas==='Siempre') bien.push('cumple siempre las normas'); else if(v.normas==='A veces' || v.normas==='Rara vez') mejora.push('cumplir mejor las normas');
+  if(v.companeros==='Buena') bien.push('se relaciona bien con sus compañeros'); else if(v.companeros==='Conflictiva' || v.companeros==='Regular') mejora.push('cuidar la relación con sus compañeros');
+  if(v.atencion==='Alta') bien.push('presta mucha atención en clase'); else if(v.atencion==='Baja') mejora.push('prestar más atención en clase');
+  if(v.participacion==='Activa') bien.push('participa activamente'); else if(v.participacion==='Poca' || v.participacion==='Ninguna') mejora.push('participar más');
+  if(v.tareas==='Puntual') bien.push('entrega sus tareas a tiempo'); else if(v.tareas==='Tardía' || v.tareas==='No entrega') mejora.push('entregar sus tareas a tiempo');
+  if(v.copia==='Incompleto' || v.copia==='No copia') mejora.push('completar sus apuntes y actividades del libro');
+  if(v.materiales==='Incompleto') mejora.push('traer completos sus materiales');
+  const out = [];
+  if(bien.length) out.push(nom+' '+unir(bien.slice(0,3))+'.');
+  const fort = (c.fort||[]).filter(x=>x!=='Otra:'); if(c.fort && c.fort.indexOf('Otra:')>=0 && (d.t||{}).fort_otra) fort.push(String(d.t.fort_otra).trim());
+  if(fort.length) out.push('Sus fortalezas son: '+unir(fort.slice(0,3).map(x=>x.toLowerCase()))+'.');
+  if(mejora.length) out.push('Se le recomienda '+unir(mejora.slice(0,3))+'.');
+  const deb = (c.deb||[]).filter(x=>x!=='Otra:' && x!=='Inasistencias'); 
+  if(deb.length) out.push('Conviene reforzar: '+unir(deb.slice(0,3).map(x=>x.toLowerCase()))+'.');
+  if(v.p_agenda==='No' || v.p_agenda==='A veces') out.push('Se pide a la familia revisar y firmar la agenda diaria.');
+  const ci = carAsistenciaInfo(est.id, p, grado);
+  if(ci){ const pc = Math.round(ci.A/ci.total*100); if(pc>5) out.push('Su inasistencia sin justificar fue del '+pc+'%; se recomienda que asista con más regularidad.'); }
+  else if(v.asist==='Falta con frecuencia') out.push('Falta con frecuencia; se recomienda que asista con más regularidad.');
+  else if(v.asist==='Llega tarde con frecuencia') out.push('Llega tarde con frecuencia; se recomienda mayor puntualidad.');
+  if(!out.length) return '';
+  out.push(mejora.length ? 'Con constancia y apoyo puede seguir avanzando.' : 'Se le felicita y se le anima a mantener ese esfuerzo.');
+  return out.join(' ');
+}
+function agregarSugerenciaCaract(estId, grado, p){
+  const est = DB.estudiantes.find(e=>e.id===estId); if(!est) return;
+  const t = bolSugerirDesdeCaract(est, grado, p); if(!t) return;
+  bolAgregarObs(estId, 'Período '+ROM[p]+': '+t);
+}
 function bolHash(t){ let h = 0; for(let i=0;i<t.length;i++){ h = (h*31 + t.charCodeAt(i)) >>> 0; } return h; }
 function bolSugerirObs(est, grado, p){
   const nom = (nombresDe(est).split(' ')[0] || 'El estudiante');
@@ -17492,13 +17579,37 @@ function bolSugerirObs(est, grado, p){
     : pick(['Se sugiere el acompañamiento constante de la familia para mejorar sus resultados.', 'Se recomienda un plan de apoyo en casa y comunicación frecuente con el docente.'], 4));
   return out.join(' ');
 }
+const BOL_OBS_MAX = 924;
+/* Contador de las observaciones: avisa cuando se llega al límite */
+function bolObsContar(el, estId){
+  const n = el.value.length;
+  const c = document.getElementById('bol_cnt_'+estId);
+  if(c){
+    c.textContent = n + ' / ' + BOL_OBS_MAX + ' caracteres' + (n>=BOL_OBS_MAX ? ' — llegó al límite' : '');
+    c.style.color = n>=BOL_OBS_MAX ? '#C62828' : (n>=BOL_OBS_MAX-100 ? '#B26A00' : '');
+    c.style.fontWeight = n>=BOL_OBS_MAX ? '700' : '';
+  }
+  if(n>=BOL_OBS_MAX){
+    if(!el._avisoLimite){ el._avisoLimite = true; showToast('Llegó al límite de '+BOL_OBS_MAX+' caracteres en las observaciones.'); }
+  }else el._avisoLimite = false;
+}
+/* Agrega un texto a las observaciones respetando el límite */
+function bolAgregarObs(estId, txt){
+  const actual = String(boletaDatos(estId).observaciones||'');
+  if(actual.indexOf(txt) >= 0){ showToast('Esa sugerencia ya está en las observaciones.'); return; }
+  const nuevo = actual.trim() ? actual.replace(/\s+$/,'') + '\n\n' + txt : txt;
+  if(nuevo.length > BOL_OBS_MAX){
+    const libres = Math.max(0, BOL_OBS_MAX - actual.length);
+    showToast('No cabe: el límite es de '+BOL_OBS_MAX+' caracteres y quedan '+libres+' libres (la sugerencia tiene '+txt.length+'). Acorte lo escrito o edite la sugerencia.');
+    return;
+  }
+  setBoletaDato(estId, 'observaciones', '', nuevo);
+  render();
+}
 function agregarSugerenciaObs(estId, grado, p){
   const est = DB.estudiantes.find(e=>e.id===estId); if(!est) return;
   const txt = 'Período '+ROM[p]+': '+bolSugerirObs(est, grado, p);
-  const actual = String(boletaDatos(estId).observaciones||'');
-  if(actual.indexOf(txt) >= 0){ showToast('Esa sugerencia ya está en las observaciones.'); return; }
-  setBoletaDato(estId, 'observaciones', '', actual.trim() ? actual.replace(/\s+$/,'') + '\n\n' + txt : txt);
-  render();
+  bolAgregarObs(estId, txt);
 }
 function renderBoletaEstudiante(est, grado, forzarSoloLectura){
   const cfg = boletaCfg(grado);
@@ -17568,7 +17679,7 @@ function renderBoletaEstudiante(est, grado, forzarSoloLectura){
             </tr>
             <tr>
               <td>INASISTENCIAS POR PERÍODO</td>
-              ${[1,2,3,4,'final'].map(p=>{ const ia = inasBoleta(est.id, grado, p); return ia.auto ? `<td class="bol-num" title="Sale solo de Asistencia (en la boleta impresa solo va el porcentaje)"><span>${esc(ia.texto.replace('/',' · ')+' días')}</span></td>` : `<td class="bol-num">${campo(ia.texto,
+              ${[1,2,3,4,'final'].map(p=>{ const ia = inasBoleta(est.id, grado, p); return ia.auto ? `<td class="bol-num" title="${ia.editado?'Corregido a mano. Déjelo vacío para volver al automático.':'Sale solo de Asistencia; puede corregirlo'}">${edit ? `<input class="bol-in" style="width:100%;text-align:center;${ia.editado?'color:#B26A00;font-weight:700;':''}" value="${esc(inasBoletaImpresa(est.id, grado, p))}" onchange="setInasBoleta('${est.id}','${esc(grado)}',${p},this.value)">` : `<span>${esc(inasBoletaImpresa(est.id, grado, p))}</span>`}</td>` : `<td class="bol-num">${campo(ia.texto,
                 "setBoletaDato('"+est.id+"','inasistencias','"+p+"',this.value)", '100%', true)}</td>`; }).join('')}
             </tr>
           </tbody>
@@ -17577,10 +17688,11 @@ function renderBoletaEstudiante(est, grado, forzarSoloLectura){
         <div class="bol-obs">
           <b>OBSERVACIONES:</b>
           ${edit
-            ? `<textarea class="bol-obs-txt" rows="${Math.max(3, Math.min(10, Math.ceil((dat.observaciones||'').length/95) + 1))}"
+            ? `<textarea class="bol-obs-txt" rows="${Math.max(3, Math.min(10, Math.ceil((dat.observaciones||'').length/95) + 1))}" maxlength="${BOL_OBS_MAX}"
                  placeholder="Escribe aquí las observaciones sobre el estudiante…"
-                 oninput="this.style.height='auto'; this.style.height=(this.scrollHeight+2)+'px';"
-                 onchange="setBoletaDato('${est.id}','observaciones','',this.value)">${esc(dat.observaciones)}</textarea>`
+                 oninput="this.style.height='auto'; this.style.height=(this.scrollHeight+2)+'px'; bolObsContar(this,'${est.id}')"
+                 onchange="setBoletaDato('${est.id}','observaciones','',this.value)">${esc(dat.observaciones)}</textarea>
+               <div class="no-print nota-chica" id="bol_cnt_${est.id}" style="text-align:right; margin:2px 0 0; ${(dat.observaciones||'').length>=BOL_OBS_MAX?'color:#C62828;font-weight:700;':''}">${(dat.observaciones||'').length} / ${BOL_OBS_MAX} caracteres${(dat.observaciones||'').length>=BOL_OBS_MAX?' — llegó al límite':''}</div>`
             : `<p style="margin:6px 0 0; white-space:pre-wrap;">${esc(dat.observaciones) || (recuperacionesBoleta(est.id, grado, vis).length ? '' : '—')}</p>`}
           ${recuperacionesBoletaHtml(recuperacionesBoleta(est.id, grado, vis), esc)}
           ${(()=>{ if(!edit) return ''; const pS = Math.max.apply(null, vis); if(!bolSugerenciaDisponible(grado, pS)) return ''; const t = bolSugerirObs(est, grado, pS); if(!t) return '';
@@ -17589,6 +17701,12 @@ function renderBoletaEstudiante(est, grado, forzarSoloLectura){
               <p style="margin:4px 0 6px;">${esc(t)}</p>
               <button class="btn btn-sm" onclick="agregarSugerenciaObs('${est.id}','${esc(grado)}',${pS})">Agregar a las observaciones</button>
               <span class="nota-chica" style="margin-left:6px;">No borra lo que ya está escrito; puedes editarlo después.</span></div>`; })()}
+          ${(()=>{ if(!edit) return ''; const pS = vis.slice().sort((x,y)=>y-x).find(x=>carFichaLlena(est.id, x)); if(!pS) return ''; const t = bolSugerirDesdeCaract(est, grado, pS); if(!t) return '';
+            return `<div class="no-print" id="bol_sugerencia_car" style="margin-top:8px; padding:8px 10px; background:#f6f3fb; border:1px dashed #6B4FA0; border-radius:6px; font-size:13px;">
+              <b>Sugerencia según la Caracterización</b> (período ${ROM[pS]}, de lo que usted ya llenó):
+              <p style="margin:4px 0 6px;">${esc(t)}</p>
+              <button class="btn btn-sm" onclick="agregarSugerenciaCaract('${est.id}','${esc(grado)}',${pS})">Agregar a las observaciones</button>
+              <span class="nota-chica" style="margin-left:6px;">No usa datos de familia, salud ni emociones. No borra lo que ya está escrito.</span></div>`; })()}
         </div>
 
         <div class="boleta-firmas">
@@ -17872,7 +17990,7 @@ function descargarBoletasPdf(grado, soloEstId){
   '.tot td{ font-weight:bold; }' +
   '.izqtxt{ text-align:left; }' +
   '.obs{ border:none; padding:0; margin:10px 0 0; line-height:1.5; text-align:justify;' +
-  ' font-size:11px; max-height:40mm; overflow:hidden; flex:0 1 auto; }' +
+  ' font-size:11px; max-height:45mm; min-height:5mm; overflow:hidden; flex:0 1 auto; }' +
   '.firmas{ display:flex; gap:16px; margin-top:auto; padding-top:12px; flex:0 0 auto; }' +
   '.firmas > div{ flex:1; text-align:center; }' +
   '.firmas span{ display:block; border-top:1px solid #000; margin-bottom:3px; }' +
