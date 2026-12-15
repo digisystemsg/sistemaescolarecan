@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-15-1700">
+<meta name="app-version" content="2026-12-15-1715">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-15-1700';
+const APP_VERSION = '2026-12-15-1715';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -18773,7 +18773,7 @@ async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
         <tr class="th"><td>Materia</td>${c.cols.map(x=>`<td${x.t==='Promedio'?' class="prom"':''}>${q(x.t)}</td>`).join('')}</tr>
         <tr class="dt"><td class="mat"><mark>${q(c.asig.nombre)}</mark></td>${c.cols.map(x=>`<td class="${(x.t==='Promedio'?'prom':'')+rojo(x.v)}">${q(x.v)}</td>`).join('')}</tr>
       </table>
-      ${c.extra ? parr(c.accion, c).replace('GUÍA DE RECUPERACIÓN EXTRAORDINARIA','<b>GUÍA DE RECUPERACIÓN EXTRAORDINARIA</b>') : parr(c.accion, c)}
+      ${c.extra ? parr(c.accion, c).replace('GUÍA DE RECUPERACIÓN EXTRAORDINARIA','<b style="font-family:Arial,Helvetica,sans-serif; font-size:.92em; letter-spacing:0;">GUÍA DE RECUPERACIÓN EXTRAORDINARIA</b>') : parr(c.accion, c)}
       ${c.extra?'':parr(cfg.horario, c)}
       <p>${q(cfg.cierre)}</p>
       <div class="firma"><p>${q(c.firmaTxt)}</p><p>Docente de <mark>${q(c.asig.nombre)}</mark></p></div>
@@ -18805,7 +18805,7 @@ async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   '.cuerpo p{ margin:0 0 8px; } .der{ text-align:right; margin-bottom:0 !important; } .fecha{ margin-bottom:12px !important; }' +
   '.t{ width:100%; max-width:100%; table-layout:fixed; border-collapse:collapse; margin:6px 0 26px; font-family:Arial,Helvetica,sans-serif; font-size:13px; } .t td{ border:1px solid #002060; padding:4px 3px; text-align:center; overflow-wrap:break-word; } .t tr:nth-child(n+2) td:first-child{ width:22%; }' +
   '.t tr:first-child td{ background:#e8f1fb; color:#002060; } .t tr.th td{ background:#002060; color:#fff; font-weight:bold; } .t tr.th td.prom{ background:#00b0f0; }' +
-  '.t .dt td{ font-weight:bold; } .t .dt td.prom{ background:#d6f2fd; color:#002060; } .t .dt td.mat{ color:#002060; } .rojo{ color:#e00000 !important; }' +
+  '.t .dt td{ font-weight:bold; font-size:17px; } .t .dt td.mat{ font-size:13px; } .t .dt td.prom{ background:#d6f2fd; color:#002060; } .t .dt td.mat{ color:#002060; } .rojo{ color:#e00000 !important; }' +
   'mark{ background:none; color:#002060; font-weight:bold; }' +
   '.firma{ margin-top:22px; text-align:left; } .firma p{ margin:0; }' +
   '.pie{ position:relative; flex:none; height:30mm; }' +
