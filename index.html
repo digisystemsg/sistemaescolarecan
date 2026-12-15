@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-15-1045">
+<meta name="app-version" content="2026-12-15-1330">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1107,7 +1107,7 @@
 
 <script>
 /* ============================= ESTADO ============================= */
-let DB = { parv:{}, sucesos:[], regNotas:[], cartasRecup:{}, caract:{}, conducta:{}, notasTs:{}, estudiantes:[], asignaturas:[], docentes:[], calificaciones:{}, config:{ grados:[], periodos:4 }, actividades:{}, soporte:[], mensajes:[], reuniones:[] };
+let DB = { parv:{}, sucesos:[], regNotas:[], guiasExt:{}, cartasRecup:{}, caract:{}, conducta:{}, notasTs:{}, estudiantes:[], asignaturas:[], docentes:[], calificaciones:{}, config:{ grados:[], periodos:4 }, actividades:{}, soporte:[], mensajes:[], reuniones:[] };
 let baseCompletaCargada = false;         // true una vez que se descargó la base completa (solo docentes/admin)
 let sesionEstudianteCred = null;         // {usuario, claveHash} en memoria, para reautenticar sin pedir de nuevo
 /* Vista previa de "cómo lo vería un estudiante": no es una sesión real, no
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-15-1045';
+const APP_VERSION = '2026-12-15-1330';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1323,10 +1323,14 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
+  {v:'2026-12-15-1230', items:[
+    {t:'Nuevo orden y Recuperación extraordinaria', x:'En Calificaciones, el Cuaderno va después de la Integradora 2 y antes del Examen. Después de la Recuperación hay una columna nueva: Recuperación extraordinaria. Cuenta la nota más alta de las tres.', panel:'calificaciones', para:'todos'}
+  ]},
   {v:'2026-12-15-0830', items:[
     {t:'Observaciones de la boleta', x:'Tienen 0.5 cm más de espacio y un límite de 924 caracteres: un contador te avisa cuando llegas. Si ya llenaste la Caracterización, aparece una sugerencia de comentario con lo que marcaste. El porcentaje de inasistencia se puede corregir aunque salga solo de Asistencia.', panel:'boletas', prefs:{bolTab:'boletas'}, target:'.bol-obs', para:'orientador'},
     {t:'Asistencia en la Caracterización', x:'Nueva fila "Asistencia": el comentario sale solo de la lista de asistencia. Si todavía no hay lista, eliges una opción.', panel:'boletas', prefs:{bolTab:'caract'}, target:'#bol_tab_caract', para:'orientador'}
   ]},
+  {v:'2026-12-15-1330', items:[{t:'Guía de recuperación extraordinaria', x:'Si un estudiante hizo el examen y el examen de recuperación y aun así no aprueba la materia, su carta dice que deberá completar la GUÍA DE RECUPERACIÓN EXTRAORDINARIA. En Registro de tareas → "Guía extraordinaria" sube tu guía en PDF (una por aula y período) y el sistema la une a la carta en un solo PDF.', panel:'tareas', prefs:{tareaTab:'guias'}}]},
   {v:'2026-12-11-1300', items:[
     {t:'Registro de sucesos', x:'Nuevo panel para dejar constancia de acontecimientos que no son una falta disciplinaria: un accidente, un problema de salud, un daño, una situación con la familia. Escribes la descripción como prefieras, marcas a quién se avisó y puedes descargarlo en PDF con el logo de la escuela. En Historial lo filtras por período, aula, estudiante, materia o tipo.', panel:'sucesos', para:'todos'}
   ]},
@@ -2104,7 +2108,7 @@ function docActual(){
     curriculo: DB.curriculo, tareas: DB.tareas, estados: DB.estados,
     observaciones: DB.observaciones, ajustes: DB.ajustes, rubros: DB.rubros,
     boletaDatos: DB.boletaDatos, hojas: DB.hojas, bitacora: DB.bitacora, reportes: DB.reportes, averias: DB.averias,
-    soporte: DB.soporte, mensajes: DB.mensajes, reportesEliminados: DB.reportesEliminados, sucesos: DB.sucesos, regNotas: DB.regNotas, reuniones: DB.reuniones,
+    soporte: DB.soporte, mensajes: DB.mensajes, reportesEliminados: DB.reportesEliminados, sucesos: DB.sucesos, regNotas: DB.regNotas, guiasExt: DB.guiasExt, reuniones: DB.reuniones,
     reunionesEliminadas: DB.reunionesEliminadas, cartasRecup: DB.cartasRecup, caract: DB.caract, conducta: DB.conducta, avisos: DB.avisos, accesos: DB.accesos, pausa: DB.pausa, presencia: DB.presencia, asistencia: DB.asistencia, complemento: DB.complemento, permisosMod: DB.permisosMod, parv: DB.parv
   };
 }
@@ -2132,6 +2136,7 @@ function adoptarDoc(doc){
   DB.reuniones = doc.reuniones || [];
   DB.sucesos = doc.sucesos || [];
   DB.regNotas = Array.isArray(doc.regNotas) ? doc.regNotas : [];
+  DB.guiasExt = (doc.guiasExt && typeof doc.guiasExt==='object') ? doc.guiasExt : {};
   DB.reunionesEliminadas = doc.reunionesEliminadas || [];
   DB.cartasRecup = doc.cartasRecup || {};
   DB.caract = doc.caract || {};
@@ -2349,11 +2354,12 @@ function cierreRecModo(grado, asigId, p){
 }
 /* Promedio del período sin contar la recuperación del examen (así "dejó la materia" no cambia al poner la recuperación) */
 function promSinRecuperacion(estId, asigId, p, grado){
-  const k = estId+'|'+asigId+'|'+p+'|'+claveRecuperacion('examen');
+  const k = estId+'|'+asigId+'|'+p+'|'+claveRecuperacion('examen'), k2 = estId+'|'+asigId+'|'+p+'|'+claveRecExtra('examen');
   const tenia = Object.prototype.hasOwnProperty.call(DB.calificaciones, k), antes = DB.calificaciones[k];
-  delete DB.calificaciones[k];
+  const tenia2 = Object.prototype.hasOwnProperty.call(DB.calificaciones, k2), antes2 = DB.calificaciones[k2];
+  delete DB.calificaciones[k]; delete DB.calificaciones[k2];
   try{ return periodInfo(estId, asigId, p, grado).valor; }
-  finally{ if(tenia) DB.calificaciones[k] = antes; }
+  finally{ if(tenia) DB.calificaciones[k] = antes; if(tenia2) DB.calificaciones[k2] = antes2; }
 }
 /* Examen no realizado: lo marcó el docente, o la hoja de tareas tiene fecha de examen que ya pasó y no hay nota */
 function examenAutoVencido(estId, asigId, p, grado){
@@ -3006,6 +3012,9 @@ function descargarRespaldo(){
               const rec = getComp(e.id, asig.id, p, claveRecuperacion(r.key));
               if(rec!==undefined)
                 fNotas.push([e.grado, e.nombre, asig.nombre, p, 'Recuperación de '+getNombreRubro(e.grado, asig.id, r.key), rec, '', '', '']);
+              const rec2 = getComp(e.id, asig.id, p, claveRecExtra(r.key));
+              if(rec2!==undefined)
+                fNotas.push([e.grado, e.nombre, asig.nombre, p, 'Recuperación extraordinaria de '+getNombreRubro(e.grado, asig.id, r.key), rec2, '', '', '']);
             }
             const nota = getComp(e.id, asig.id, p, r.key);
             const ob = getObs(e.id, asig.id, p, r.key);
@@ -3142,6 +3151,8 @@ function descargarPeriodo(p){
           if(r.conRecuperacion){
             const kr = claveRecuperacion(r.key), rec = getComp(e.id, asig.id, p, kr);
             if(rec!==undefined){ const rg = (DB.notasTs||{})[base+kr] || ''; fNotas.push([e.grado, nom(e), asig.nombre, 'Recuperación de '+nr, rec, '', '', '', rg]); R('NOTA', base+kr, rec, rg, ref('Recuperación de '+nr)); }
+            const kr2 = claveRecExtra(r.key), rec2 = getComp(e.id, asig.id, p, kr2);
+            if(rec2!==undefined){ const rg2 = (DB.notasTs||{})[base+kr2] || ''; fNotas.push([e.grado, nom(e), asig.nombre, 'Recuperación extraordinaria de '+nr, rec2, '', '', '', rg2]); R('NOTA', base+kr2, rec2, rg2, ref('Recuperación extraordinaria de '+nr)); }
           }
           const nota = getComp(e.id, asig.id, p, r.key), ob = getObs(e.id, asig.id, p, r.key);
           const esT = esRubroTarea(r.key);
@@ -5050,11 +5061,20 @@ function setComp(estId, asigId, periodo, comp, value){
 }
 /* Nota efectiva de un rubro. Si tiene recuperación, vale la más alta de las dos. */
 function claveRecuperacion(key){ return key + '_rec'; }
+function claveRecExtra(key){ return key + '_rec2'; }   // Recuperación extraordinaria (después de la recuperación)
+/* Orden de las columnas en Calificaciones: ... Integradora 2, Cuaderno, Examen, Recuperación, Recuperación extraordinaria */
+function rubrosCalif(){
+  const l = rubrosActivos().slice();
+  const ic = l.findIndex(r=>r.key==='cuaderno'), ie = l.findIndex(r=>r.key==='examen');
+  if(ic>=0 && ie>=0 && ic>ie){ const c = l.splice(ic,1)[0]; l.splice(ie,0,c); }
+  return l;
+}
 function notaRubro(estId, asigId, periodo, rubro){
   const base = getComp(estId, asigId, periodo, rubro.key);   /* "No realizado" no quita la nota escrita: si hay un 10, suma */
   if(!rubro.conRecuperacion) return (base===undefined||base===null||isNaN(base)) ? null : base;
   const rec = getComp(estId, asigId, periodo, claveRecuperacion(rubro.key));
-  const vals = [base, rec].filter(v=>v!==undefined && v!==null && !isNaN(v));
+  const rec2 = getComp(estId, asigId, periodo, claveRecExtra(rubro.key));
+  const vals = [base, rec, rec2].filter(v=>v!==undefined && v!==null && !isNaN(v));
   return vals.length ? Math.max.apply(null, vals) : null;
 }
 /* Calcula la nota del período con lo que ya esté cargado.
@@ -8447,6 +8467,8 @@ function renderCalificacionesEstudiante(est){
     if(r.conRecuperacion){
       const obsRec = getObs(est.id, asignatura, periodo, claveRecuperacion(r.key));
       if(obsRec) comentarios.push({etiqueta: 'Recuperación de ' + nom, texto: obsRec});
+      const obsRec2 = getObs(est.id, asignatura, periodo, claveRecExtra(r.key));
+      if(obsRec2) comentarios.push({etiqueta: 'Recuperación extraordinaria de ' + nom, texto: obsRec2});
     }
   });
 
@@ -15749,7 +15771,7 @@ function quitarRubro(indice){
       if(!doc[mapa]) return;
       Object.keys(doc[mapa]).forEach(k=>{
         const c = k.split('|')[3];
-        if(c===r.key || c===claveRecuperacion(r.key)) delete doc[mapa][k];
+        if(c===r.key || c===claveRecuperacion(r.key) || c===claveRecExtra(r.key)) delete doc[mapa][k];
       });
     });
     if(doc.tareas) Object.keys(doc.tareas).forEach(k=>{ if(k.split('|')[2]===r.key) delete doc.tareas[k]; });
@@ -16471,6 +16493,7 @@ function renderTareas(){
   }
 
   if(pestana==='cartas') contenido = renderCartasRecuperacion();
+  if(pestana==='guias') contenido = renderGuiasExtra();
   return `
   <div class="page-head">
     <p class="page-eyebrow">Seguimiento</p>
@@ -16481,6 +16504,7 @@ function renderTareas(){
     <div class="period-tab ${pestana==='registro'?'active':''}" onclick="setPref('tareaTab','registro')">Registro</div>
     <div class="period-tab ${pestana==='alertas'?'active':''}" onclick="setPref('tareaTab','alertas')">Alertas</div>
     <div class="period-tab ${pestana==='cartas'?'active':''}" onclick="setPref('tareaTab','cartas')">Cartas de recuperación</div>
+    <div class="period-tab ${pestana==='guias'?'active':''}" onclick="setPref('tareaTab','guias')">Guía extraordinaria</div>
   </div>
   <div style="border:1px solid var(--line-strong); border-radius:0 var(--radius) var(--radius) var(--radius); padding:18px; background:var(--panel-2);">
     ${contenido}
@@ -17531,8 +17555,9 @@ function recuperacionesBoleta(estId, grado, vis){
     asigs.forEach(a=>{
       rubrosActivos().filter(r=>r.conRecuperacion).forEach(r=>{
         const rec = num(getComp(estId, a.id, p, claveRecuperacion(r.key)));
-        if(rec===null) return;
-        filas.push({materia:a.nombre, p, rubro:getNombreRubro(grado, a.id, r.key, p), base:num(getComp(estId, a.id, p, r.key)), rec, prom:periodInfo(estId, a.id, p, grado).valor});
+        const rec2 = num(getComp(estId, a.id, p, claveRecExtra(r.key)));
+        if(rec===null && rec2===null) return;
+        filas.push({materia:a.nombre, p, rubro:getNombreRubro(grado, a.id, r.key, p), base:num(getComp(estId, a.id, p, r.key)), rec, rec2, prom:periodInfo(estId, a.id, p, grado).valor});
       });
     });
   });
@@ -17542,7 +17567,7 @@ const ROM = ['','I','II','III','IV'];
 function recuperacionesBoletaHtml(filas, esc2){
   if(!filas.length) return '';
   const f0 = v => v===null||v===undefined ? '—' : Number(v).toFixed(0);
-  return `<div class="bol-recup" style="margin-top:6px;">${filas.map(x=>`<p style="margin:2px 0;"><b>Recuperación de ${esc2(x.materia)} (${ROM[x.p]} período):</b> examen ordinario ${f0(x.base)}, examen de recuperación ${f0(x.rec)}; promedio del período ${f0(x.prom)}.</p>`).join('')}</div>`;
+  return `<div class="bol-recup" style="margin-top:6px;">${filas.map(x=>`<p style="margin:2px 0;"><b>Recuperación de ${esc2(x.materia)} (${ROM[x.p]} período):</b> examen ordinario ${f0(x.base)}${x.rec!==null?`, examen de recuperación ${f0(x.rec)}`:''}${x.rec2!=null?`, recuperación extraordinaria ${f0(x.rec2)}`:''}; promedio del período ${f0(x.prom)}.</p>`).join('')}</div>`;
 }
 /* ---- Sugerencia de observaciones para la boleta (notas, conducta, asistencia y reportes) ----
    Tercer grado la tiene desde el período I; los demás grados, desde el período II. */
@@ -18155,6 +18180,8 @@ function calcularCarta(est, grado, asig, periodo){
   if(sinExam && !examenNoRealizado(est.id, asig.id, periodo, grado)) return null;
   const rec = getComp(est.id, asig.id, periodo, claveRecuperacion('examen'));
   if(rec!==undefined && rec!==null && !isNaN(rec)) return null;   // ya hizo la recuperación
+  const rec2 = getComp(est.id, asig.id, periodo, claveRecExtra('examen'));
+  if(rec2!==undefined && rec2!==null && !isNaN(rec2)) return null;   // ya hizo la recuperación extraordinaria
   const prom = periodInfo(est.id, asig.id, periodo, grado).valor;
   if(prom===null) return null;
   const reprobExam = sinExam ? true : Math.round(exam) < cfg.umbral;
@@ -18209,6 +18236,36 @@ function calcularCarta(est, grado, asig, periodo){
     sinFecha: !crFechaDe(k)
   };
 }
+/* Carta de la recuperación extraordinaria: ya hizo el examen y el examen de recuperación y aun así no aprueba la materia */
+function calcularCartaExtra(est, grado, asig, periodo){
+  const cfg = crConfig();
+  if(getEstado(est.id, asig.id, periodo, 'examen')==='norealizado') return null;
+  const exam = getComp(est.id, asig.id, periodo, 'examen');
+  const rec = getComp(est.id, asig.id, periodo, claveRecuperacion('examen'));
+  const rec2 = getComp(est.id, asig.id, periodo, claveRecExtra('examen'));
+  const hay = v => v!==undefined && v!==null && !isNaN(v);
+  if(!hay(exam) || !hay(rec) || hay(rec2)) return null;
+  const prom = periodInfo(est.id, asig.id, periodo, grado).valor;
+  if(prom===null || Math.round(prom) >= cfg.umbral) return null;
+  const fmt = v => (v===null||v===undefined||isNaN(v)) ? '' : String(Math.round(v));
+  const acts = getActividades(grado, asig.id, periodo);
+  let sumaAct = 0; acts.forEach(a=>{ const v = getComp(est.id, asig.id, periodo, 'act:'+a.id); sumaAct += (v!==undefined && v!==null && !isNaN(v)) ? v : 0; });
+  const promTareas = acts.length ? sumaAct/acts.length : null;
+  const integ = rubrosActivos().filter(r=>r.tarea).map(r=>{ const v = getComp(est.id, asig.id, periodo, r.key); return {t:r.nombre, v:(v===undefined||v===null||isNaN(v))?'':fmt(v)}; });
+  const k = est.id+'|'+asig.id+'|'+periodo+'|x';
+  const nombre = (nombresDe(est)+' '+apellidosDe(est)).trim();
+  const ord = CR_ORDINAL[periodo-1] || (periodo+'.º');
+  const intro = 'Por este medio informo que el/la estudiante ' + nombre + ', tras completar su proceso académico correspondiente al ' + ord + ' período en la asignatura de ' + asig.nombre + ', y habiendo desarrollado el examen de recuperación, aún no alcanzó la nota mínima requerida para aprobar la materia (promedio final ' + fmt(prom) + '). Lo anterior se detalla en la tabla siguiente:';
+  const accion = 'Por lo que el estudiante o la estudiante deberá completar la siguiente GUÍA DE RECUPERACIÓN EXTRAORDINARIA.';
+  const docente = docenteDeAsignatura(grado, asig.id);
+  return {
+    k, est, grado, asig, periodo, nombre, exam, prom, reprobExam: Math.round(exam) < cfg.umbral, reprobProm:true, sinExam:false, extra:true, rec,
+    cols: [{t:'Tareas', v:fmt(promTareas)}].concat(integ).concat([{t:'Examen', v:fmt(exam)},{t:'Recuperación', v:fmt(rec)},{t:'Promedio', v:fmt(prom)}]),
+    gen: {intro, accion, firma:(docente ? docente.nombre : '')},
+    fecha: crFechaDe(k) || hoyLocalISO(),
+    sinFecha: !crFechaDe(k)
+  };
+}
 function crAplicarTextos(c){
   const t = (crDatos().textos||{})[c.k] || {};
   c.intro = t.intro!==undefined ? t.intro : c.gen.intro;
@@ -18223,7 +18280,7 @@ function cartasDeAula(grado, periodo, asigFiltro){
   const asigs = asignaturasVisibles(grado, currentUser).filter(a=>!asigFiltro || a.id===asigFiltro);
   const out = [];
   ests.forEach(e=>asigs.forEach(a=>{
-    const c = calcularCarta(e, grado, a, periodo);
+    const c = calcularCarta(e, grado, a, periodo) || calcularCartaExtra(e, grado, a, periodo);
     const crit = getPref('carCriterio','todas');
     if(c && crit==='examen' && !c.reprobExam) return;
     if(c && crit==='materia' && !c.reprobProm) return;
@@ -18264,7 +18321,7 @@ function renderCartasRecuperacion(){
       <summary style="cursor:pointer; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
         <b>${esc(apellidosDe(c.est))}, ${esc(nombresDe(c.est))}</b>
         <span style="color:var(--muted);">· ${esc(c.asig.nombre)}${grado==='*'?' · '+esc(c.grado):''}</span>
-        <span class="nota-chica" style="margin:0;">Examen ${c.sinExam?'—':Math.round(c.exam)} · Promedio ${Math.round(c.prom)} · ${c.sinExam ? 'examen no realizado' : c.reprobExam && c.reprobProm ? 'reprobó examen y período' : (c.reprobExam ? 'reprobó el examen' : 'aprobó el examen, no el período')}${c.editada?' · <b>editada</b>':''}</span>
+        <span class="nota-chica" style="margin:0;">${c.extra?`<b style="color:#6B4FA0;">Recuperación extraordinaria</b> · Examen ${Math.round(c.exam)} · Recuperación ${Math.round(c.rec)} · Promedio ${Math.round(c.prom)}`:''}${c.extra?'':`Examen ${c.sinExam?'—':Math.round(c.exam)} · Promedio ${Math.round(c.prom)} · ${c.sinExam ? 'examen no realizado' : c.reprobExam && c.reprobProm ? 'reprobó examen y período' : (c.reprobExam ? 'reprobó el examen' : 'aprobó el examen, no el período')}${c.editada?' · <b>editada</b>':''}`}${c.extra&&c.editada?' · <b>editada</b>':''}</span>
       </summary>
       <div style="margin-top:12px;">
         <div class="field"><label>Fecha de la carta ${c.sinFecha?'(se guardará la de hoy; cámbiala si hace falta)':'(día en que se ingresó la nota del examen)'}</label>
@@ -18274,7 +18331,7 @@ function renderCartasRecuperacion(){
         ${crTablaHtml(c, cfg.umbral)}
         <div class="field"><label>Qué debe hacer el estudiante</label>
           <textarea rows="4" ${d2} onchange="crGuardarTexto('${kq}','accion', this.value)">${esc(c.accion)}</textarea></div>
-        <div class="note" style="white-space:pre-line;"><b>Horario (igual para todas las cartas):</b>\n${esc(cfg.horario)}</div>
+        ${c.extra?'':`<div class="note" style="white-space:pre-line;"><b>Horario (igual para todas las cartas):</b>\n${esc(cfg.horario)}</div>`}
         <div class="field"><label>Firma (nombre del docente)</label>
           <input type="text" value="${esc(c.firmaTxt)}" ${d2} onchange="crGuardarTexto('${kq}','firma', this.value)"></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -18430,7 +18487,126 @@ function cuadroRecupPdf(){
   v.document.write(html); v.document.close();
   showToast('En el diálogo de impresión elige "Guardar como PDF".');
 }
-function descargarCartasRecuperacion(soloK, vista, todasMaterias){
+/* ===== Guía de recuperación extraordinaria: cada docente sube su guía (PDF) por aula, materia y período ===== */
+const GUIA_MAX_MB = 8;
+let _guiaCache = {};
+function guiaKey(grado, asigId, periodo){ return grado + '|' + asigId + '|' + periodo; }
+function guiaPuedeSubir(grado, asigId){
+  return !!currentUser && (isAdmin(currentUser) || asignacionesDe(currentUser).some(a=>a.grado===grado && a.asignaturaId===asigId));
+}
+async function guiaPost(accion, k, extra){
+  if(motor!=='nube' || !servidorSeguro || !TOKEN) throw new Error('Para usar las guías hay que estar conectado con la escuela.');
+  const r = await conLimite(fetch(getSyncUrl() + '?v=' + VERSION_APP + '&accion=' + accion + '&tk=' + encodeURIComponent(TOKEN),
+    {method:'POST', redirect:'follow', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(Object.assign({k}, extra||{}))}), 60000);
+  if(!r.ok) throw new Error('HTTP ' + r.status);
+  let d = null; try{ d = JSON.parse(await r.text()); }catch(e){}
+  if(!d) throw new Error('El servidor no respondió bien. ¿Publicaste el Code.gs nuevo?');
+  if(d.sinAutorizacion){ sesionVencida(); throw new Error('sinToken'); }
+  if(d.sinPermiso) throw new Error('No tienes permiso sobre esa materia.');
+  if(d.muyGrande) throw new Error('El archivo es demasiado grande.');
+  if(d.error || !d.ok) throw new Error('El servidor no pudo hacerlo. ¿Publicaste el Code.gs nuevo?');
+  return d;
+}
+async function guiaBytes(k){
+  const d = await guiaPost('guiaLeer', k);
+  if(d.vacio || !d.datos) return null;
+  const bin = atob(d.datos), u8 = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) u8[i] = bin.charCodeAt(i);
+  return u8;
+}
+/* Convierte la guía (PDF) en imágenes de página para unirla a las cartas en un solo PDF */
+async function guiaPaginas(k){
+  const meta = (DB.guiasExt||{})[k];
+  if(!meta) return null;
+  const c = _guiaCache[k];
+  if(c && c.ts===meta.ts) return c.paginas;
+  const u8 = await guiaBytes(k);
+  if(!u8) return null;
+  await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdf = await pdfjsLib.getDocument({data: u8}).promise;
+  const paginas = [];
+  for(let i=1; i<=Math.min(pdf.numPages, 40); i++){
+    const page = await pdf.getPage(i);
+    const vp = page.getViewport({scale: 1.6});
+    const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0,0,cv.width,cv.height);
+    await page.render({canvasContext: cx, viewport: vp}).promise;
+    paginas.push(cv.toDataURL('image/jpeg', 0.85));
+  }
+  _guiaCache[k] = {ts: meta.ts, paginas};
+  return paginas;
+}
+async function guiaSubirArchivo(input, k){
+  const f = input.files && input.files[0]; input.value = '';
+  if(!f) return;
+  if(!/\.pdf$/i.test(f.name) && f.type!=='application/pdf'){ showToast('Solo se aceptan archivos PDF.'); return; }
+  if(f.size > GUIA_MAX_MB*1024*1024){ showToast('El PDF pesa más de '+GUIA_MAX_MB+' MB. Redúcelo e intenta de nuevo.'); return; }
+  showToast('Subiendo la guía…');
+  try{
+    const b64 = await new Promise((res, rej)=>{ const r = new FileReader(); r.onload = ()=>res(String(r.result).split(',')[1]||''); r.onerror = ()=>rej(new Error('No se pudo leer el archivo.')); r.readAsDataURL(f); });
+    await guiaPost('guiaSubir', k, {datos: b64});
+    const meta = {nombre: f.name, kb: Math.round(f.size/1024), ts: new Date().toISOString(), por: currentUser.id};
+    delete _guiaCache[k];
+    commit(doc=>{ doc.guiasExt = doc.guiasExt || {}; doc.guiasExt[k] = meta; });
+    registrar('Guía de recuperación', 'Subió la guía extraordinaria: ' + k.split('|')[0] + ' · ' + ((DB.asignaturas.find(a=>a.id===k.split('|')[1])||{}).nombre||'') + ' (Período ' + k.split('|')[2] + ') — ' + f.name);
+    showToast('Guía subida. Se adjunta sola a las cartas de recuperación extraordinaria.');
+    render();
+  }catch(e){ console.error(e); showToast('No se pudo subir la guía: ' + e.message); }
+}
+async function guiaQuitar(k){
+  if(!confirm('¿Quitar esta guía? Las cartas de recuperación extraordinaria saldrán sin guía hasta que subas otra.')) return;
+  try{
+    await guiaPost('guiaBorrar', k);
+    delete _guiaCache[k];
+    commit(doc=>{ if(doc.guiasExt) delete doc.guiasExt[k]; });
+    showToast('Guía quitada.'); render();
+  }catch(e){ showToast('No se pudo quitar: ' + e.message); }
+}
+async function guiaVer(k){
+  const v = window.open('', '_blank');
+  if(!v){ showToast('El navegador bloqueó la ventana emergente. Permítela e intenta de nuevo.'); return; }
+  try{
+    const u8 = await guiaBytes(k);
+    if(!u8){ v.close(); showToast('No se encontró el archivo.'); return; }
+    v.location = URL.createObjectURL(new Blob([u8], {type:'application/pdf'}));
+  }catch(e){ v.close(); showToast('No se pudo abrir: ' + e.message); }
+}
+function renderGuiasExtra(){
+  const grados = misGrados(currentUser);
+  if(!grados.length) return `<div class="card"><p class="empty">No tienes aulas asignadas.</p></div>`;
+  const grado = (getPref('gxGrado','') && grados.includes(getPref('gxGrado',''))) ? getPref('gxGrado','') : grados[0];
+  const periodo = Number(getPref('gxPer', getPref('carPeriodo',1))) || 1;
+  const asigs = asignaturasVisibles(grado, currentUser);
+  const ests = estudiantesDelGrado(grado, periodo);
+  const filas = asigs.map(a=>{
+    const k = guiaKey(grado, a.id, periodo), m = (DB.guiasExt||{})[k], puede = guiaPuedeSubir(grado, a.id);
+    const necesitan = ests.filter(e=>calcularCartaExtra(e, grado, a, periodo)).length;
+    const quien = m ? ((DB.docentes.find(d=>d.id===m.por)||{}).nombre || '') : '';
+    return `<tr>
+      <td><b>${esc(a.nombre)}</b></td>
+      <td>${m ? `<b>${esc(m.nombre)}</b><br><span class="nota-chica">${m.kb} KB · ${esc(fechaLegible(m.ts))}${quien?' · '+esc(quien):''}</span>` : `<span class="nota-chica">Sin guía</span>`}</td>
+      <td style="text-align:center;">${necesitan ? `<span class="pill pill-rojo">${necesitan}</span>` : '<span class="nota-chica">0</span>'}</td>
+      <td>${puede ? `<label class="btn btn-sm btn-primary" style="cursor:pointer; margin:0;">${m?'Reemplazar':'Subir guía (PDF)'}<input type="file" accept="application/pdf,.pdf" style="display:none;" onchange="guiaSubirArchivo(this,'${esc(k)}')"></label>` : '<span class="nota-chica">Solo el docente de la materia</span>'}
+        ${m ? `<button class="btn btn-sm" onclick="guiaVer('${esc(k)}')">Ver</button>` : ''}
+        ${m && puede ? `<button class="btn btn-sm btn-danger" onclick="guiaQuitar('${esc(k)}')">Quitar</button>` : ''}</td>
+    </tr>`;
+  }).join('');
+  return `
+  <div class="card">
+    <p class="card-title">Guía de recuperación extraordinaria</p>
+    <p class="nota-chica" style="margin:-4px 0 10px;">Sube en PDF la guía de tu materia (una por aula y período). Cuando un estudiante hizo el examen y el examen de recuperación y aun así no aprueba, su carta dice que deberá completar la guía, y el sistema la adjunta a la carta en un solo PDF (desde "Cartas de recuperación").</p>
+    <div class="filters">
+      <div class="field"><label>Aula</label><select onchange="setPref('gxGrado', this.value)">${grados.map(g=>`<option value="${esc(g)}" ${g===grado?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
+      <div class="field"><label>Período</label><select onchange="setPref('gxPer', this.value)">${[1,2,3,4].map(p=>`<option value="${p}" ${p===periodo?'selected':''}>Período ${p}</option>`).join('')}</select></div>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Materia</th><th>Guía subida</th><th style="width:110px;">Estudiantes que la necesitan</th><th style="width:240px;"></th></tr></thead>
+      <tbody>${filas || `<tr><td colspan="4" class="empty">No hay materias en esta aula.</td></tr>`}</tbody>
+    </table></div>
+  </div>`;
+}
+async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   const grados = misGrados(currentUser);
   const grado = (getPref('carGrado','')==='*' && grados.length>1) ? '*' : ((getPref('carGrado','') && grados.includes(getPref('carGrado',''))) ? getPref('carGrado','') : grados[0]);
   const periodo = Number(getPref('carPeriodo', 1)) || 1;
@@ -18438,6 +18614,22 @@ function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   let cartas = cartasDeAula(grado, periodo, asigSel);
   if(soloK) cartas = cartas.filter(c=>c.k===soloK);
   if(cartas.length===0){ showToast('No hay cartas para descargar.'); return; }
+  const v = window.open('', '_blank');
+  if(!v){ showToast('El navegador bloqueó la ventana emergente. Permítela e intenta de nuevo.'); return; }
+  // Cartas de recuperación extraordinaria: se les adjunta la guía que subió el docente, todo en un solo PDF
+  const guiasPag = {}, faltan = [];
+  const extras = cartas.filter(c=>c.extra);
+  if(extras.length){
+    try{ v.document.write('<p style="font:16px Arial; padding:30px;">Preparando las cartas con sus guías de recuperación extraordinaria…</p>'); }catch(e){}
+    const ks = [...new Set(extras.map(c=>guiaKey(c.grado, c.asig.id, c.periodo)))];
+    for(const gk of ks){
+      let pags = null;
+      try{ pags = await guiaPaginas(gk); }catch(e){ console.error('guía', e); }
+      if(pags && pags.length) guiasPag[gk] = pags;
+      else { const t = gk.split('|'); faltan.push(((DB.asignaturas.find(a=>a.id===t[1])||{}).nombre||'') + ' · ' + t[0]); }
+    }
+    if(faltan.length) showToast('Falta subir la guía de: ' + faltan.join('; ') + '. Esas cartas salen sin guía.');
+  }
   const cfg = crConfig();
   const aj = DB.ajustes || {};
   const q = t => String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -18465,7 +18657,7 @@ function descargarCartasRecuperacion(soloK, vista, todasMaterias){
         <tr class="dt"><td class="mat"><mark>${q(c.asig.nombre)}</mark></td>${c.cols.map(x=>`<td class="${(x.t==='Promedio'?'prom':'')+rojo(x.v)}">${q(x.v)}</td>`).join('')}</tr>
       </table>
       ${parr(c.accion, c)}
-      ${parr(cfg.horario, c)}
+      ${c.extra?'':parr(cfg.horario, c)}
       <p>${q(cfg.cierre)}</p>
       <div class="firma"><p>${q(c.firmaTxt)}</p><p>Docente de <mark>${q(c.asig.nombre)}</mark></p></div>
     </div>
@@ -18475,6 +18667,7 @@ function descargarCartasRecuperacion(soloK, vista, todasMaterias){
       <div class="p3">${q(cfg.tel)}<br>${q(cfg.correo)}</div>
     </div><div class="verde"></div></div>
   </div>`;
+  const paginaGuia = c => { const pg = guiasPag[guiaKey(c.grado, c.asig.id, c.periodo)] || []; return pg.map(src=>`<div class="gpag"><img src="${src}"></div>`).join(''); };
   const titulo = soloK ? 'Carta de recuperación - ' + cartas[0].nombre : 'Cartas de recuperación ' + (grado==='*' ? 'todas las aulas' : grado) + ' - Período ' + periodo;
   const barra = vista ? '<div class="barra"><button onclick="window.print()">Imprimir / Guardar como PDF</button></div>' : '';
   const auto = vista ? '' : '<script>window.onload=function(){setTimeout(function(){window.print();},350);};<\/script>';
@@ -18501,9 +18694,10 @@ function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   '.pie-in{ display:flex; gap:10mm; padding:4mm 14mm 0; font-size:10px; line-height:1.3; color:#002060; font-family:Arial,sans-serif; } .pie-in div{ flex:1; }' +
   '.p1 b{ font-size:11px; } .p1 span{ color:#00b0f0; font-weight:bold; }' +
   '.verde{ position:absolute; left:0; right:0; bottom:0; height:8mm; background:#3bb76a; }' +
-  '</style></head><body>' + barra + cartas.map(pagina).join('') + auto + '</body></html>';
-  const v = window.open('', '_blank');
-  if(!v){ showToast('El navegador bloqueó la ventana emergente. Permítela e intenta de nuevo.'); return; }
+  '.gpag{ width:215.9mm; height:277mm; margin:0 auto 14px; background:#fff; page-break-after:always; display:flex; align-items:center; justify-content:center; } .gpag img{ max-width:100%; max-height:100%; object-fit:contain; }' +
+  '@media print{ .gpag{ margin:0; height:278mm; } }' +
+  '</style></head><body>' + barra + cartas.map(c=>pagina(c) + (c.extra ? paginaGuia(c) : '')).join('') + auto + '</body></html>';
+  v.document.open();
   v.document.write(html);
   v.document.close();
   if(!vista) showToast('En el diálogo de impresión elige "Guardar como PDF".');
@@ -19273,7 +19467,7 @@ function renderCalificaciones(){
   // revise exactamente la misma asignatura que se ve en pantalla.
   window._notasCols = [
     ...acts.map(a=>'act:'+a.id),
-    ...rubrosActivos().reduce((arr,r)=>{ arr.push(r.key); if(r.conRecuperacion) arr.push(claveRecuperacion(r.key)); return arr; }, [])
+    ...rubrosCalif().reduce((arr,r)=>{ arr.push(r.key); if(r.conRecuperacion){ arr.push(claveRecuperacion(r.key)); arr.push(claveRecExtra(r.key)); } return arr; }, [])
   ];
   window._notasEstIds = estudiantes.map(e=>e.id);
   window._notasCtx = {grado, asigId: asignatura, periodo};
@@ -19364,11 +19558,12 @@ function renderCalificaciones(){
         <th style="width:44px;">N°</th>
         <th>Estudiante</th>
         ${acts.map(a=>`<th style="width:84px;" title="${esc(a.nombre)}">${esc(etiquetaCorta(a.id)||a.nombre)}</th>`).join('')}
-        ${rubrosActivos().map(r=>{
+        ${rubrosCalif().map(r=>{
           const nom = esc(getNombreRubro(grado,asignatura,r.key,periodo));
           const corta = etiquetaCorta(r.key);
           let th = `<th style="width:80px;" title="${nom}">${corta ? esc(corta) : nom} (${Math.round(r.peso*100)}%)</th>`;
-          if(r.conRecuperacion) th += `<th style="width:80px;" title="Recuperación de ${nom}">Recup.<br><span style="font-weight:400;text-transform:none;">${corta?esc(corta):nom}</span></th>`;
+          if(r.conRecuperacion) th += `<th style="width:80px;" title="Recuperación de ${nom}">Recup.<br><span style="font-weight:400;text-transform:none;">${corta?esc(corta):nom}</span></th>` +
+            `<th style="width:90px;" title="Recuperación extraordinaria de ${nom}">Recup. extraordinaria</th>`;
           return th;
         }).join('')}
         ${filasComplementoHoja(asignatura, grado, periodo).map(x=>`<th style="width:100px;" title="Nota apreciativa">${esc(x.c.nombre)} (${x.peso}%)</th>`).join('')}
@@ -19376,7 +19571,7 @@ function renderCalificaciones(){
         <th style="width:110px;">Promedio final</th>
       </tr></thead>
       <tbody>
-        ${estudiantes.length===0?`<tr><td colspan="${acts.length+rubrosActivos().length+rubrosActivos().filter(r=>r.conRecuperacion).length+4+filasComplementoHoja(asignatura, grado, periodo).length}" class="empty">No hay estudiantes en esta aula.</td></tr>`:''}
+        ${estudiantes.length===0?`<tr><td colspan="${acts.length+rubrosActivos().length+rubrosActivos().filter(r=>r.conRecuperacion).length*2+4+filasComplementoHoja(asignatura, grado, periodo).length}" class="empty">No hay estudiantes en esta aula.</td></tr>`:''}
         ${estudiantes.map((e,idxEst)=>{
           const pInfo = periodInfo(e.id, asignatura, periodo, grado);
           const pScore = pInfo.valor;
@@ -19436,15 +19631,19 @@ function renderCalificaciones(){
             <td class="mono num-est">${idxEst+1}</td>
             <td>${esc(e.nombre)}</td>
             ${acts.map(celdaAct).join('')}
-            ${rubrosActivos().map(r=>{
+            ${rubrosCalif().map(r=>{
               let td = `<td>${cell(r.key)}${r.tarea?selectorEstado(r.key):(r.key==='examen'?selectorExamen():'')}</td>`;
               if(r.conRecuperacion){
                 const base = getComp(e.id, asignatura, periodo, r.key);
                 const rec = getComp(e.id, asignatura, periodo, claveRecuperacion(r.key));
+                const rec2 = getComp(e.id, asignatura, periodo, claveRecExtra(r.key));
                 const usada = notaRubro(e.id, asignatura, periodo, r);
-                const gana = rec!==undefined && usada===rec && (base===undefined || rec>base);
+                const ganaE = rec2!==undefined && usada===rec2 && (base===undefined || rec2>base) && (rec===undefined || rec2>rec);
+                const gana = !ganaE && rec!==undefined && usada===rec && (base===undefined || rec>base);
                 td += `<td>${cell(claveRecuperacion(r.key))}
-                  ${gana?'<span class="pill pill-primary" style="margin-top:4px;display:inline-block;">Cuenta esta</span>':''}</td>`;
+                  ${gana?'<span class="pill pill-primary" style="margin-top:4px;display:inline-block;">Cuenta esta</span>':''}</td>
+                  <td>${cell(claveRecExtra(r.key))}
+                  ${ganaE?'<span class="pill pill-primary" style="margin-top:4px;display:inline-block;">Cuenta esta</span>':''}</td>`;
               }
               return td;
             }).join('')}
@@ -19484,10 +19683,13 @@ function renderCalifMovil(c){
   const tab = getPref('califMovTab','col')==='prom' ? 'prom' : 'col';
   const cols = [];
   acts.forEach(a=>cols.push({comp:'act:'+a.id, t:etiquetaCorta(a.id)||a.nombre, nom:a.nombre, estado:true, id:a.id, esAct:true}));
-  rubrosActivos().forEach(r=>{
+  rubrosCalif().forEach(r=>{
     const nom = getNombreRubro(grado, asignatura, r.key, periodo);
     cols.push({comp:r.key, t:etiquetaCorta(r.key)||nom, nom, estado:!!r.tarea, exEstado:r.key==='examen', id:r.key, peso:Math.round(r.peso*100)});
-    if(r.conRecuperacion) cols.push({comp:claveRecuperacion(r.key), t:'Recup. '+(etiquetaCorta(r.key)||nom), nom:'Recuperación de '+nom, estado:false});
+    if(r.conRecuperacion){
+      cols.push({comp:claveRecuperacion(r.key), t:'Recup. '+(etiquetaCorta(r.key)||nom), nom:'Recuperación de '+nom, estado:false});
+      cols.push({comp:claveRecExtra(r.key), t:'Recup. extraord.', nom:'Recuperación extraordinaria de '+nom, estado:false});
+    }
   });
   const tabs = `<div class="cm-tabs"><div class="${tab==='col'?'on':''}" onclick="setPref('califMovTab','col')">Por actividad</div><div class="${tab==='prom'?'on':''}" onclick="setPref('califMovTab','prom')">Promedios</div></div>`;
   if(estudiantes.length===0) return tabs + `<div class="card"><p class="empty">No hay estudiantes en esta aula.</p></div>`;
@@ -19560,7 +19762,7 @@ function descargarCalificaciones(grado, asigId, periodo){
   const aj = DB.ajustes || {};
   const q = t => String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const acts = getActividades(grado, asigId, periodo);
-  const rubros = rubrosActivos();
+  const rubros = rubrosCalif();
   const estudiantes = ordenarEstudiantes(estudiantesDelGrado(grado, periodo), getPref('ordenEst','apellidos'));
   const num = v => (v===undefined || v===null || isNaN(v)) ? '' : v;
 
@@ -19570,7 +19772,7 @@ function descargarCalificaciones(grado, asigId, periodo){
   rubros.forEach(r=>{
     const nom = getNombreRubro(grado, asigId, r.key, periodo);
     cols.push({t: (etiquetaCorta(r.key) || nom) + ' ' + Math.round(r.peso*100) + '%', w:'', sub:nom});
-    if(r.conRecuperacion) cols.push({t:'Recup.', w:'', sub:'Recuperación de ' + nom});
+    if(r.conRecuperacion){ cols.push({t:'Recup.', w:'', sub:'Recuperación de ' + nom}); cols.push({t:'Recup. extraord.', w:'', sub:'Recuperación extraordinaria de ' + nom}); }
   });
   cols.push({t:'NOTA PER. ' + periodo, w:'7%'}, {t:'PROM. FINAL', w:'7%'});
 
@@ -19579,7 +19781,7 @@ function descargarCalificaciones(grado, asigId, periodo){
     acts.forEach(a=>celdas.push(num(getComp(e.id, asigId, periodo, 'act:'+a.id))));
     rubros.forEach(r=>{
       celdas.push(num(getComp(e.id, asigId, periodo, r.key)));
-      if(r.conRecuperacion) celdas.push(num(getComp(e.id, asigId, periodo, claveRecuperacion(r.key))));
+      if(r.conRecuperacion){ celdas.push(num(getComp(e.id, asigId, periodo, claveRecuperacion(r.key)))); celdas.push(num(getComp(e.id, asigId, periodo, claveRecExtra(r.key)))); }
     });
     const pi = periodInfo(e.id, asigId, periodo, grado);
     const si = subjectInfo(e.id, asigId, grado);
@@ -19655,6 +19857,10 @@ function columnasNotas(grado, asigId, periodo){
     const nom = getNombreRubro(grado, asigId, r.key, periodo);
     cols.push({comp:r.key, titulo: etiquetaCorta(r.key) || nom});
     if(r.conRecuperacion) cols.push({comp:claveRecuperacion(r.key), titulo:'Recup. ' + (etiquetaCorta(r.key) || nom)});
+  });
+  // La recuperación extraordinaria va al final: así los archivos descargados antes siguen sirviendo
+  rubrosActivos().forEach(r=>{
+    if(r.conRecuperacion) cols.push({comp:claveRecExtra(r.key), titulo:'Recup. extraord. ' + (etiquetaCorta(r.key) || getNombreRubro(grado, asigId, r.key, periodo))});
   });
   return cols;
 }
@@ -20223,6 +20429,7 @@ document.addEventListener('keydown', function(ev){
 function bitNombreComp(comp, grado, asigId, periodo){
   let c = String(comp), rec = '';
   if(/_rec$/.test(c)){ rec = 'Recuperación de '; c = c.replace(/_rec$/,''); }
+  else if(/_rec2$/.test(c)){ rec = 'Recuperación extraordinaria de '; c = c.replace(/_rec2$/,''); }
   if(c.indexOf('act:')===0) c = c.slice(4);
   const m = /^act(\d+)$/.exec(c);
   if(m) return rec + 'Tarea ' + m[1];
