@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-15-1430">
+<meta name="app-version" content="2026-12-15-1445">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-15-1430';
+const APP_VERSION = '2026-12-15-1445';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1330,7 +1330,9 @@ const NOVEDADES = [
     {t:'Observaciones de la boleta', x:'Tienen 0.5 cm más de espacio y un límite de 924 caracteres: un contador te avisa cuando llegas. Si ya llenaste la Caracterización, aparece una sugerencia de comentario con lo que marcaste. El porcentaje de inasistencia se puede corregir aunque salga solo de Asistencia.', panel:'boletas', prefs:{bolTab:'boletas'}, target:'.bol-obs', para:'orientador'},
     {t:'Asistencia en la Caracterización', x:'Nueva fila "Asistencia": el comentario sale solo de la lista de asistencia. Si todavía no hay lista, eliges una opción.', panel:'boletas', prefs:{bolTab:'caract'}, target:'#bol_tab_caract', para:'orientador'}
   ]},
-  {v:'2026-12-15-1330', items:[{t:'Guía de recuperación extraordinaria', x:'Si un estudiante hizo el examen y el examen de recuperación y aun así no aprueba la materia, su carta dice que deberá completar la GUÍA DE RECUPERACIÓN EXTRAORDINARIA. En Registro de tareas → "Guía extraordinaria" sube tu guía en PDF (una por aula y período) y el sistema la une a la carta en un solo PDF.', panel:'tareas', prefs:{tareaTab:'guias'}}]},
+  {v:'2026-12-15-1445', items:[
+    {t:'Guía de recuperación extraordinaria', x:'Si un estudiante hizo el examen y el examen de recuperación y aun así no aprueba la materia, su carta dice que deberá completar la GUÍA DE RECUPERACIÓN EXTRAORDINARIA. En Registro de tareas → "Guía extraordinaria" sube tu guía en PDF (una por aula y período) y escribe la fecha de entrega: sale en la carta, y el sistema une la guía a la carta en un solo PDF.', panel:'tareas', prefs:{tareaTab:'guias'}}
+  ]},
   {v:'2026-12-11-1300', items:[
     {t:'Registro de sucesos', x:'Nuevo panel para dejar constancia de acontecimientos que no son una falta disciplinaria: un accidente, un problema de salud, un daño, una situación con la familia. Escribes la descripción como prefieras, marcas a quién se avisó y puedes descargarlo en PDF con el logo de la escuela. En Historial lo filtras por período, aula, estudiante, materia o tipo.', panel:'sucesos', para:'todos'}
   ]},
@@ -18550,11 +18552,14 @@ async function guiaPaginas(k){
   const paginas = [];
   for(let i=1; i<=Math.min(pdf.numPages, 40); i++){
     const page = await pdf.getPage(i);
-    const vp = page.getViewport({scale: 1.6});
+    /* Calidad de impresión: unos 220 puntos por pulgada (ancho ≈ 1900 px), sin pasar de 2600 px de ancho */
+    const base = page.getViewport({scale: 1});
+    const vp = page.getViewport({scale: Math.min(2600/base.width, Math.max(2, 1900/base.width))});
     const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
     const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0,0,cv.width,cv.height);
     await page.render({canvasContext: cx, viewport: vp}).promise;
-    paginas.push(cv.toDataURL('image/jpeg', 0.85));
+    paginas.push(cv.toDataURL('image/jpeg', 0.93));
+    cv.width = cv.height = 0;
   }
   _guiaCache[k] = {ts: meta.ts, paginas};
   return paginas;
