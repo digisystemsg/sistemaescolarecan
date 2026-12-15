@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-15-1330">
+<meta name="app-version" content="2026-12-15-1430">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-15-1330';
+const APP_VERSION = '2026-12-15-1430';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -4538,6 +4538,14 @@ function canEditTeacherAccount(u, target){
   if(isAdmin(u)) return true;
   if(isAdmin(u) && target.tipo === 'docente') return true;
   return false;
+}
+/* Parte un nombre en dos líneas lo más parejas posible (para encabezados de tablas) */
+function dosLineasTexto(txt){
+  const w = String(txt||'').trim().split(/\s+/);
+  if(w.length<2) return esc(w[0]||'');
+  let mejor = 1, dif = Infinity;
+  for(let i=1;i<w.length;i++){ const d = Math.abs(w.slice(0,i).join(' ').length - w.slice(i).join(' ').length); if(d<dif){ dif = d; mejor = i; } }
+  return '<span style="white-space:nowrap;">' + esc(w.slice(0,mejor).join(' ')) + '</span><br><span style="white-space:nowrap;">' + esc(w.slice(mejor).join(' ')) + '</span>';
 }
 function misGrados(u){
   if(tieneAlcanceTotal(u)) return DB.config.grados.slice();
@@ -16881,8 +16889,8 @@ function renderCaracterizacion(){
   <div style="overflow:auto;">
   <table style="border-collapse:collapse; width:100%; min-width:900px;">
     <tr><th ${th}>N.°</th><th ${th} style="text-align:left;">Nombre del estudiante</th>
-      ${asigs.map(a=>`<th ${th}>${esc(a.nombre)}</th>`).join('')}
-      <th ${th}>Conducta (10-100)</th><th ${th}>Reportes F1 · F2 · F3 · CV</th><th ${th}>Inasistencias (días)</th><th ${th}>Llegadas tardías</th></tr>
+      ${asigs.map(a=>`<th ${th.replace('padding:4px;','padding:4px 6px; white-space:normal; line-height:1.25; vertical-align:middle;')}>${dosLineasTexto(a.nombre)}</th>`).join('')}
+      <th ${th}>Conducta<br>(10-100)</th><th ${th}>Reportes F1 · F2 · F3 · CV</th><th ${th}>Inasistencias (días)</th><th ${th}>Llegadas tardías</th></tr>
     ${filas.map(f=>`<tr>
       <td ${td}>${f.i+1}</td>
       <td style="border:1px solid var(--line-strong); padding:3px 6px; font-size:13px; white-space:nowrap;">${esc(apellidosDe(f.e))}, ${esc(nombresDe(f.e))}</td>
@@ -18256,7 +18264,8 @@ function calcularCartaExtra(est, grado, asig, periodo){
   const nombre = (nombresDe(est)+' '+apellidosDe(est)).trim();
   const ord = CR_ORDINAL[periodo-1] || (periodo+'.º');
   const intro = 'Por este medio informo que el/la estudiante ' + nombre + ', tras completar su proceso académico correspondiente al ' + ord + ' período en la asignatura de ' + asig.nombre + ', y habiendo desarrollado el examen de recuperación, aún no alcanzó la nota mínima requerida para aprobar la materia (promedio final ' + fmt(prom) + '). Lo anterior se detalla en la tabla siguiente:';
-  const accion = 'Por lo que el estudiante o la estudiante deberá completar la siguiente GUÍA DE RECUPERACIÓN EXTRAORDINARIA.';
+  const entrega = ((DB.guiasExt||{})[guiaKey(grado, asig.id, periodo)]||{}).entrega || '';
+  const accion = 'Por lo que el estudiante o la estudiante deberá completar la siguiente GUÍA DE RECUPERACIÓN EXTRAORDINARIA' + (entrega ? ', la cual deberá entregar el ' + guiaFechaLarga(entrega) : '') + '.';
   const docente = docenteDeAsignatura(grado, asig.id);
   return {
     k, est, grado, asig, periodo, nombre, exam, prom, reprobExam: Math.round(exam) < cfg.umbral, reprobProm:true, sinExam:false, extra:true, rec,
@@ -18491,6 +18500,19 @@ function cuadroRecupPdf(){
 const GUIA_MAX_MB = 8;
 let _guiaCache = {};
 function guiaKey(grado, asigId, periodo){ return grado + '|' + asigId + '|' + periodo; }
+function guiaFechaLarga(iso){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||''); if(!m) return '';
+  const meses = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const d = new Date(Number(m[1]), Number(m[2])-1, Number(m[3]));
+  const dias = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  return dias[d.getDay()] + ' ' + Number(m[3]) + ' de ' + meses[Number(m[2])-1] + ' de ' + m[1];
+}
+function guiaFijarEntrega(k, fecha){
+  commit(doc=>{ doc.guiasExt = doc.guiasExt || {}; const m = doc.guiasExt[k] = doc.guiasExt[k] || {}; if(fecha) m.entrega = fecha; else delete m.entrega; });
+  registrar('Guía de recuperación', 'Fecha de entrega de la guía ' + k.split('|')[0] + ' (Período ' + k.split('|')[2] + '): ' + (fecha || 'sin fecha'));
+  showToast(fecha ? 'Fecha de entrega guardada. Sale en la carta.' : 'Fecha quitada.');
+  render();
+}
 function guiaPuedeSubir(grado, asigId){
   return !!currentUser && (isAdmin(currentUser) || asignacionesDe(currentUser).some(a=>a.grado===grado && a.asignaturaId===asigId));
 }
@@ -18547,8 +18569,9 @@ async function guiaSubirArchivo(input, k){
     const b64 = await new Promise((res, rej)=>{ const r = new FileReader(); r.onload = ()=>res(String(r.result).split(',')[1]||''); r.onerror = ()=>rej(new Error('No se pudo leer el archivo.')); r.readAsDataURL(f); });
     await guiaPost('guiaSubir', k, {datos: b64});
     const meta = {nombre: f.name, kb: Math.round(f.size/1024), ts: new Date().toISOString(), por: currentUser.id};
+    const entregaPrev = ((DB.guiasExt||{})[k]||{}).entrega; if(entregaPrev) meta.entrega = entregaPrev;
     delete _guiaCache[k];
-    commit(doc=>{ doc.guiasExt = doc.guiasExt || {}; doc.guiasExt[k] = meta; });
+    commit(doc=>{ doc.guiasExt = doc.guiasExt || {}; const ant = doc.guiasExt[k] || {}; doc.guiasExt[k] = Object.assign({}, meta, ant.entrega && !meta.entrega ? {entrega: ant.entrega} : {}); });
     registrar('Guía de recuperación', 'Subió la guía extraordinaria: ' + k.split('|')[0] + ' · ' + ((DB.asignaturas.find(a=>a.id===k.split('|')[1])||{}).nombre||'') + ' (Período ' + k.split('|')[2] + ') — ' + f.name);
     showToast('Guía subida. Se adjunta sola a las cartas de recuperación extraordinaria.');
     render();
@@ -18586,6 +18609,7 @@ function renderGuiasExtra(){
     return `<tr>
       <td><b>${esc(a.nombre)}</b></td>
       <td>${m ? `<b>${esc(m.nombre)}</b><br><span class="nota-chica">${m.kb} KB · ${esc(fechaLegible(m.ts))}${quien?' · '+esc(quien):''}</span>` : `<span class="nota-chica">Sin guía</span>`}</td>
+      <td>${m ? (puede ? `<input type="date" value="${esc(m.entrega||'')}" onchange="guiaFijarEntrega('${esc(k)}', this.value)">${m.entrega?'':'<br><span class="nota-chica" style="color:#c0392b;">Falta la fecha</span>'}` : esc(m.entrega ? guiaFechaLarga(m.entrega) : '—')) : '<span class="nota-chica">Sube primero la guía</span>'}</td>
       <td style="text-align:center;">${necesitan ? `<span class="pill pill-rojo">${necesitan}</span>` : '<span class="nota-chica">0</span>'}</td>
       <td>${puede ? `<label class="btn btn-sm btn-primary" style="cursor:pointer; margin:0;">${m?'Reemplazar':'Subir guía (PDF)'}<input type="file" accept="application/pdf,.pdf" style="display:none;" onchange="guiaSubirArchivo(this,'${esc(k)}')"></label>` : '<span class="nota-chica">Solo el docente de la materia</span>'}
         ${m ? `<button class="btn btn-sm" onclick="guiaVer('${esc(k)}')">Ver</button>` : ''}
@@ -18601,8 +18625,8 @@ function renderGuiasExtra(){
       <div class="field"><label>Período</label><select onchange="setPref('gxPer', this.value)">${[1,2,3,4].map(p=>`<option value="${p}" ${p===periodo?'selected':''}>Período ${p}</option>`).join('')}</select></div>
     </div>
     <div class="table-wrap"><table>
-      <thead><tr><th>Materia</th><th>Guía subida</th><th style="width:110px;">Estudiantes que la necesitan</th><th style="width:240px;"></th></tr></thead>
-      <tbody>${filas || `<tr><td colspan="4" class="empty">No hay materias en esta aula.</td></tr>`}</tbody>
+      <thead><tr><th>Materia</th><th>Guía subida</th><th style="width:150px;">Fecha de entrega (sale en la carta)</th><th style="width:110px;">Estudiantes que la necesitan</th><th style="width:240px;"></th></tr></thead>
+      <tbody>${filas || `<tr><td colspan="5" class="empty">No hay materias en esta aula.</td></tr>`}</tbody>
     </table></div>
   </div>`;
 }
@@ -19563,12 +19587,12 @@ function renderCalificaciones(){
           const corta = etiquetaCorta(r.key);
           let th = `<th style="width:80px;" title="${nom}">${corta ? esc(corta) : nom} (${Math.round(r.peso*100)}%)</th>`;
           if(r.conRecuperacion) th += `<th style="width:80px;" title="Recuperación de ${nom}">Recup.<br><span style="font-weight:400;text-transform:none;">${corta?esc(corta):nom}</span></th>` +
-            `<th style="width:90px;" title="Recuperación extraordinaria de ${nom}">Recup. extraordinaria</th>`;
+            `<th style="width:90px;" title="Recuperación extraordinaria de ${nom}">Recup.<br><span style="font-weight:400;text-transform:none;">Extraordinaria<br>Guía</span></th>`;
           return th;
         }).join('')}
         ${filasComplementoHoja(asignatura, grado, periodo).map(x=>`<th style="width:100px;" title="Nota apreciativa">${esc(x.c.nombre)} (${x.peso}%)</th>`).join('')}
-        <th style="width:100px;">Nota período ${periodo}</th>
-        <th style="width:110px;">Promedio final</th>
+        <th style="width:100px;">Nota<br><span style="font-weight:400;text-transform:none;">Período ${periodo}</span></th>
+        <th style="width:110px;">Promedio<br><span style="font-weight:400;text-transform:none;">Final</span></th>
       </tr></thead>
       <tbody>
         ${estudiantes.length===0?`<tr><td colspan="${acts.length+rubrosActivos().length+rubrosActivos().filter(r=>r.conRecuperacion).length*2+4+filasComplementoHoja(asignatura, grado, periodo).length}" class="empty">No hay estudiantes en esta aula.</td></tr>`:''}
