@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-15-1815">
+<meta name="app-version" content="2026-12-15-1830">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-15-1815';
+const APP_VERSION = '2026-12-15-1830';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -17572,19 +17572,38 @@ function guardarBoletaCfg(mutador){
   });
 }
 /* Datos propios de cada estudiante dentro de la boleta */
+/* Observaciones de la boleta: cada período tiene las suyas. Si se muestran varios períodos, salen las del último;
+   si en ese no se ha escrito nada, queda vacío (lo de los períodos anteriores se conserva, no se borra ni se copia).
+   El texto que ya existía antes de este cambio cuenta como el del Período I. */
+function obsBoletaPeriodo(d){ return Math.max.apply(null, periodosBoleta()); }
+function obsBoletaTexto(d, p){
+  const o = (d && d.obsP) || {};
+  if(o[p] !== undefined) return String(o[p]);
+  return p===1 ? String((d && d.observaciones) || '') : '';
+}
 function boletaDatos(estId){
   const d = (DB.boletaDatos || {})[estId] || {};
   return {
     padres: d.padres || {}, conducta: d.conducta || {},
     notaConducta: d.notaConducta || {}, inasistencias: d.inasistencias || {}, inasEdit: d.inasEdit || {},
-    observaciones: d.observaciones || ''
+    observaciones: obsBoletaTexto(d, obsBoletaPeriodo()),
+    periodoObs: obsBoletaPeriodo()
   };
 }
 function setBoletaDato(estId, grupo, clave, valor){
+  const perObs = obsBoletaPeriodo();   // el período al que pertenece lo que se escribe (el último mostrado)
   commit(doc=>{
     doc.boletaDatos = doc.boletaDatos || {};
     doc.boletaDatos[estId] = doc.boletaDatos[estId] || {};
-    if(grupo === 'observaciones'){ doc.boletaDatos[estId].observaciones = valor; return; }
+    if(grupo === 'observaciones'){
+      const e = doc.boletaDatos[estId];
+      e.obsP = e.obsP || {};
+      // antes de tocar otro período, el texto viejo se fija como el del Período I para que no se pierda
+      if(perObs !== 1 && e.obsP[1] === undefined && e.observaciones) e.obsP[1] = e.observaciones;
+      e.obsP[perObs] = valor;
+      if(perObs === 1) e.observaciones = valor;
+      return;
+    }
     doc.boletaDatos[estId][grupo] = doc.boletaDatos[estId][grupo] || {};
     if(valor === '' || valor === null) delete doc.boletaDatos[estId][grupo][clave];
     else doc.boletaDatos[estId][grupo][clave] = valor;
@@ -17895,6 +17914,7 @@ function renderBoletaEstudiante(est, grado, forzarSoloLectura){
                  placeholder="Escribe aquí las observaciones sobre el estudiante…"
                  oninput="this.style.height='auto'; this.style.height=(this.scrollHeight+2)+'px'; bolObsContar(this,'${est.id}')"
                  onchange="setBoletaDato('${est.id}','observaciones','',this.value)">${esc(dat.observaciones)}</textarea>
+               <div class="no-print nota-chica" style="margin:2px 0 0;">Observaciones del Período ${ROM[dat.periodoObs]||dat.periodoObs}${vis.length>1?' (el último período mostrado)':''}.</div>
                <div class="no-print nota-chica" id="bol_cnt_${est.id}" style="text-align:right; margin:2px 0 0; ${(dat.observaciones||'').length>=BOL_OBS_MAX?'color:#C62828;font-weight:700;':''}">${(dat.observaciones||'').length} / ${BOL_OBS_MAX} caracteres${(dat.observaciones||'').length>=BOL_OBS_MAX?' — llegó al límite':''}</div>`
             : `<p style="margin:6px 0 0; white-space:pre-wrap;">${esc(dat.observaciones) || (recuperacionesBoleta(est.id, grado, vis).length ? '' : '—')}</p>`}
           ${recuperacionesBoletaHtml(recuperacionesBoleta(est.id, grado, vis), esc)}
