@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-15-1545">
+<meta name="app-version" content="2026-12-15-1600">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-15-1545';
+const APP_VERSION = '2026-12-15-1600';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -18569,13 +18569,15 @@ async function guiaPaginas(k){
   const paginas = [];
   for(let i=1; i<=Math.min(pdf.numPages, 40); i++){
     const page = await pdf.getPage(i);
-    /* Calidad de impresión: unos 280 puntos por pulgada (ancho ≈ 2400 px), sin pasar de 3000 px de ancho */
+    /* Calidad de impresión: unos 250 puntos por pulgada (ancho ≈ 2100 px), sin pasar de 2600 px de ancho */
     const base = page.getViewport({scale: 1});
-    const vp = page.getViewport({scale: Math.min(3000/base.width, Math.max(2.5, 2400/base.width))});
+    const vp = page.getViewport({scale: Math.min(2600/base.width, Math.max(2, 2100/base.width))});
     const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
     const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0,0,cv.width,cv.height);
     await page.render({canvasContext: cx, viewport: vp}).promise;
-    paginas.push(cv.toDataURL('image/png'));   // PNG: sin pérdida, así las letras y líneas salen nítidas
+    // Se guarda como archivo en memoria (no como texto gigante): la carta abre mucho más rápido aunque la guía se repita en cada estudiante
+    const blob = await new Promise(res=>cv.toBlob(res, 'image/jpeg', 0.92));
+    paginas.push(URL.createObjectURL(blob));
     cv.width = cv.height = 0;
   }
   _guiaCache[k] = {ts: meta.ts, paginas};
@@ -18666,11 +18668,11 @@ async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   const guiasPag = {}, faltan = [];
   const extras = cartas.filter(c=>c.extra);
   if(extras.length){
-    try{ v.document.write('<p style="font:16px Arial; padding:30px;">Preparando las cartas con sus guías de recuperación extraordinaria…</p>'); }catch(e){}
+    try{ v.document.write('<p style="font:16px Arial; padding:30px;">Preparando las cartas con sus guías de recuperación extraordinaria… esto toma unos segundos la primera vez.</p>'); }catch(e){}
     const ks = [...new Set(extras.map(c=>guiaKey(c.grado, c.asig.id, c.periodo)))];
-    for(const gk of ks){
-      let pags = null;
-      try{ pags = await guiaPaginas(gk); }catch(e){ console.error('guía', e); }
+    const resultados = await Promise.all(ks.map(gk=>guiaPaginas(gk).catch(e=>{ console.error('guía', e); return null; })));
+    for(let i=0;i<ks.length;i++){
+      const gk = ks[i], pags = resultados[i];
       if(pags && pags.length) guiasPag[gk] = pags;
       else { const t = gk.split('|'); faltan.push(((DB.asignaturas.find(a=>a.id===t[1])||{}).nombre||'') + ' · ' + t[0]); }
     }
