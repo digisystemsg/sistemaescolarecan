@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-15-1445">
+<meta name="app-version" content="2026-12-15-1530">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-15-1445';
+const APP_VERSION = '2026-12-15-1530';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -18181,7 +18181,7 @@ function crRestablecer(k){
 }
 const CR_ORDINAL = ['primer','segundo','tercer','cuarto'];
 /* Devuelve null si el estudiante no necesita carta en esta materia y período */
-function calcularCarta(est, grado, asig, periodo){
+function calcularCarta(est, grado, asig, periodo, historica){
   const cfg = crConfig();
   /* Marcado "No realizado": manda sobre cualquier nota escrita */
   const exam = getEstado(est.id, asig.id, periodo, 'examen')==='norealizado' ? undefined : getComp(est.id, asig.id, periodo, 'examen');
@@ -18189,10 +18189,13 @@ function calcularCarta(est, grado, asig, periodo){
   const sinExam = (exam===undefined || exam===null || isNaN(exam));
   if(sinExam && !examenNoRealizado(est.id, asig.id, periodo, grado)) return null;
   const rec = getComp(est.id, asig.id, periodo, claveRecuperacion('examen'));
-  if(rec!==undefined && rec!==null && !isNaN(rec)) return null;   // ya hizo la recuperación
+  const hizoRec = rec!==undefined && rec!==null && !isNaN(rec);
+  if(hizoRec && !historica) return null;   // ya hizo la recuperación (salvo que se pida la carta de antes de la recuperación)
   const rec2 = getComp(est.id, asig.id, periodo, claveRecExtra('examen'));
-  if(rec2!==undefined && rec2!==null && !isNaN(rec2)) return null;   // ya hizo la recuperación extraordinaria
-  const prom = periodInfo(est.id, asig.id, periodo, grado).valor;
+  const hizoRec2 = rec2!==undefined && rec2!==null && !isNaN(rec2);
+  if(hizoRec2 && !historica) return null;   // ya hizo la recuperación extraordinaria
+  if(historica && !hizoRec && !hizoRec2) return null;   // sin recuperación, la carta normal ya cubre este caso
+  const prom = historica ? promSinRecuperacion(est.id, asig.id, periodo, grado) : periodInfo(est.id, asig.id, periodo, grado).valor;
   if(prom===null) return null;
   const reprobExam = sinExam ? true : Math.round(exam) < cfg.umbral;
   const reprobProm = Math.round(prom) < cfg.umbral;
@@ -18291,11 +18294,19 @@ function cartasDeAula(grado, periodo, asigFiltro){
   const asigs = asignaturasVisibles(grado, currentUser).filter(a=>!asigFiltro || a.id===asigFiltro);
   const out = [];
   ests.forEach(e=>asigs.forEach(a=>{
-    const c = calcularCarta(e, grado, a, periodo) || calcularCartaExtra(e, grado, a, periodo);
+    const tipo = getPref('carTipo','ambas');
     const crit = getPref('carCriterio','todas');
-    if(c && crit==='examen' && !c.reprobExam) return;
-    if(c && crit==='materia' && !c.reprobProm) return;
-    if(c) out.push(crAplicarTextos(c));
+    if(tipo!=='guia'){
+      // carta de la recuperación del examen: si ya hizo la recuperación, se reconstruye con las notas de antes de ella
+      let c = calcularCarta(e, grado, a, periodo);
+      if(!c){ c = calcularCarta(e, grado, a, periodo, true); if(c) c.historica = true; }
+      const ok = c && !(crit==='examen' && !c.reprobExam) && !(crit==='materia' && !c.reprobProm);
+      if(ok) out.push(crAplicarTextos(c));
+    }
+    if(tipo!=='examen'){
+      const x = calcularCartaExtra(e, grado, a, periodo);
+      if(x) out.push(crAplicarTextos(x));
+    }
   }));
   return out;
 }
@@ -18303,9 +18314,9 @@ function crTablaHtml(c, umbral){
   const bd = 'border:1px solid #222; padding:5px 6px; text-align:center;';
   const rojo = v => (v!=='' && !isNaN(Number(v)) && Math.round(Number(v)) < umbral) ? 'color:#e00000;' : '';
   return `<table style="width:100%; border-collapse:collapse; margin:8px 0; font-size:13.5px;">
-    <tr><td colspan="${c.cols.length+1}" style="${bd}">Estudiante: <b style="background:#ffff00;">${esc(c.nombre)}</b></td></tr>
+    <tr><td colspan="${c.cols.length+1}" style="${bd}">Estudiante: <b style="color:#002060;">${esc(c.nombre)}</b></td></tr>
     <tr><td style="${bd}">Materia</td>${c.cols.map(x=>`<td style="${bd}${x.t==='Promedio'?' background:#bdf0ff;':''}">${esc(x.t)}</td>`).join('')}</tr>
-    <tr><td style="${bd} font-weight:bold;"><span style="background:#ffff00;">${esc(c.asig.nombre)}</span></td>${c.cols.map(x=>`<td style="${bd} font-weight:bold; ${rojo(x.v)}${x.t==='Promedio'?' background:#bdf0ff;':''}">${esc(x.v)}</td>`).join('')}</tr>
+    <tr><td style="${bd} font-weight:bold;"><span style="color:#002060;">${esc(c.asig.nombre)}</span></td>${c.cols.map(x=>`<td style="${bd} font-weight:bold; ${rojo(x.v)}${x.t==='Promedio'?' background:#bdf0ff;':''}">${esc(x.v)}</td>`).join('')}</tr>
   </table>`;
 }
 function renderCartasRecuperacion(){
@@ -18332,7 +18343,7 @@ function renderCartasRecuperacion(){
       <summary style="cursor:pointer; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
         <b>${esc(apellidosDe(c.est))}, ${esc(nombresDe(c.est))}</b>
         <span style="color:var(--muted);">· ${esc(c.asig.nombre)}${grado==='*'?' · '+esc(c.grado):''}</span>
-        <span class="nota-chica" style="margin:0;">${c.extra?`<b style="color:#6B4FA0;">Recuperación extraordinaria</b> · Examen ${Math.round(c.exam)} · Recuperación ${Math.round(c.rec)} · Promedio ${Math.round(c.prom)}`:''}${c.extra?'':`Examen ${c.sinExam?'—':Math.round(c.exam)} · Promedio ${Math.round(c.prom)} · ${c.sinExam ? 'examen no realizado' : c.reprobExam && c.reprobProm ? 'reprobó examen y período' : (c.reprobExam ? 'reprobó el examen' : 'aprobó el examen, no el período')}${c.editada?' · <b>editada</b>':''}`}${c.extra&&c.editada?' · <b>editada</b>':''}</span>
+        <span class="nota-chica" style="margin:0;">${c.extra?`<b style="color:#6B4FA0;">Recuperación extraordinaria</b> · Examen ${Math.round(c.exam)} · Recuperación ${Math.round(c.rec)} · Promedio ${Math.round(c.prom)}`:''}${c.extra?'':`Examen ${c.sinExam?'—':Math.round(c.exam)} · Promedio ${Math.round(c.prom)} · ${c.sinExam ? 'examen no realizado' : c.reprobExam && c.reprobProm ? 'reprobó examen y período' : (c.reprobExam ? 'reprobó el examen' : 'aprobó el examen, no el período')}${c.historica?' · <b style="color:#6B4FA0;">ya hizo la recuperación</b>':''}${c.editada?' · <b>editada</b>':''}`}${c.extra&&c.editada?' · <b>editada</b>':''}</span>
       </summary>
       <div style="margin-top:12px;">
         <div class="field"><label>Fecha de la carta ${c.sinFecha?'(se guardará la de hoy; cámbiala si hace falta)':'(día en que se ingresó la nota del examen)'}</label>
@@ -18369,6 +18380,12 @@ function renderCartasRecuperacion(){
       <select onchange="setPref('carMateria', this.value)">
         <option value="">Todas las que me corresponden</option>
         ${asigs.map(a=>`<option value="${esc(a.id)}" ${asigSel===a.id?'selected':''}>${esc(a.nombre)}</option>`).join('')}
+      </select></div>
+    <div class="field"><label>Tipo de carta</label>
+      <select onchange="setPref('carTipo', this.value)">
+        <option value="ambas" ${getPref('carTipo','ambas')==='ambas'?'selected':''}>Ambas</option>
+        <option value="examen" ${getPref('carTipo','ambas')==='examen'?'selected':''}>Recuperación del examen</option>
+        <option value="guia" ${getPref('carTipo','ambas')==='guia'?'selected':''}>Guía extraordinaria</option>
       </select></div>
     <div class="field"><label>Mostrar cartas de</label>
       <select onchange="setPref('carCriterio', this.value)">
@@ -18552,13 +18569,13 @@ async function guiaPaginas(k){
   const paginas = [];
   for(let i=1; i<=Math.min(pdf.numPages, 40); i++){
     const page = await pdf.getPage(i);
-    /* Calidad de impresión: unos 220 puntos por pulgada (ancho ≈ 1900 px), sin pasar de 2600 px de ancho */
+    /* Calidad de impresión: unos 280 puntos por pulgada (ancho ≈ 2400 px), sin pasar de 3000 px de ancho */
     const base = page.getViewport({scale: 1});
-    const vp = page.getViewport({scale: Math.min(2600/base.width, Math.max(2, 1900/base.width))});
+    const vp = page.getViewport({scale: Math.min(3000/base.width, Math.max(2.5, 2400/base.width))});
     const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
     const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0,0,cv.width,cv.height);
     await page.render({canvasContext: cx, viewport: vp}).promise;
-    paginas.push(cv.toDataURL('image/jpeg', 0.93));
+    paginas.push(cv.toDataURL('image/png'));   // PNG: sin pérdida, así las letras y líneas salen nítidas
     cv.width = cv.height = 0;
   }
   _guiaCache[k] = {ts: meta.ts, paginas};
@@ -18685,7 +18702,7 @@ async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
         <tr class="th"><td>Materia</td>${c.cols.map(x=>`<td${x.t==='Promedio'?' class="prom"':''}>${q(x.t)}</td>`).join('')}</tr>
         <tr class="dt"><td class="mat"><mark>${q(c.asig.nombre)}</mark></td>${c.cols.map(x=>`<td class="${(x.t==='Promedio'?'prom':'')+rojo(x.v)}">${q(x.v)}</td>`).join('')}</tr>
       </table>
-      ${parr(c.accion, c)}
+      ${c.extra ? parr(c.accion, c).replace('GUÍA DE RECUPERACIÓN EXTRAORDINARIA','<b>GUÍA DE RECUPERACIÓN EXTRAORDINARIA</b>') : parr(c.accion, c)}
       ${c.extra?'':parr(cfg.horario, c)}
       <p>${q(cfg.cierre)}</p>
       <div class="firma"><p>${q(c.firmaTxt)}</p><p>Docente de <mark>${q(c.asig.nombre)}</mark></p></div>
@@ -18715,9 +18732,10 @@ async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   '.enc-txt{ position:absolute; left:40mm; top:0; bottom:0; display:flex; align-items:center; color:#fff; font-weight:bold; font-size:15px; letter-spacing:.5px; max-width:105mm; line-height:1.2; }' +
   '.cuerpo{ flex:1; padding:8mm 20mm 6mm; text-align:justify; }' +
   '.cuerpo p{ margin:0 0 8px; } .der{ text-align:right; margin-bottom:0 !important; } .fecha{ margin-bottom:12px !important; }' +
-  'mark{ background:#ffff00; color:inherit; }' +
-  '.t{ width:100%; border-collapse:collapse; margin:6px 0 12px; } .t td{ border:1px solid #222; padding:4px 6px; text-align:center; }' +
-  '.t .dt td{ font-weight:bold; } .t .prom{ background:#bdf0ff; } .rojo{ color:#e00000; }' +
+  '.t{ width:100%; border-collapse:collapse; margin:6px 0 26px; } .t td{ border:1px solid #002060; padding:4px 6px; text-align:center; }' +
+  '.t tr:first-child td{ background:#e8f1fb; color:#002060; } .t tr.th td{ background:#002060; color:#fff; font-weight:bold; } .t tr.th td.prom{ background:#00b0f0; }' +
+  '.t .dt td{ font-weight:bold; } .t .dt td.prom{ background:#d6f2fd; color:#002060; } .t .dt td.mat{ color:#002060; } .rojo{ color:#e00000 !important; }' +
+  'mark{ background:none; color:#002060; font-weight:bold; }' +
   '.firma{ margin-top:22px; text-align:left; } .firma p{ margin:0; }' +
   '.pie{ position:relative; flex:none; height:30mm; }' +
   '.pie-in{ display:flex; gap:10mm; padding:4mm 14mm 0; font-size:10px; line-height:1.3; color:#002060; font-family:Arial,sans-serif; } .pie-in div{ flex:1; }' +
