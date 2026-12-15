@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-15-0830">
+<meta name="app-version" content="2026-12-15-1030">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-15-0830';
+const APP_VERSION = '2026-12-15-1030';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1866,12 +1866,16 @@ async function nubeEscribir(valor){
   const url = getSyncUrl(); const _t0 = Date.now();
   if(servidorSeguro && !TOKEN) throw new Error('sinToken');
   // text/plain evita la petición previa de CORS, que Apps Script no responde
-  const r = await conLimite(fetch(url + '?v=' + VERSION_APP + (servidorSeguro ? '&accion=guardar&tk=' + encodeURIComponent(TOKEN) : ''), {method:'POST', redirect:'follow',
+  const r = await conLimite(fetch(url + '?v=' + VERSION_APP + (servidorSeguro ? '&accion=guardar&cv=2&tk=' + encodeURIComponent(TOKEN) : ''), {method:'POST', redirect:'follow',
     headers:{'Content-Type':'text/plain;charset=utf-8'}, body: valor}), 45000);
   if(!r.ok) throw new Error('HTTP ' + r.status);
   const resp = await r.text();
   MED.escMs = Date.now()-_t0; MED.escKB = Math.round((valor||'').length/1024);
   if(resp && resp.indexOf('"pausa":true') >= 0){ let m = ''; try{ m = JSON.parse(resp).mensaje; }catch(e){} mostrarPausa(m); throw new Error('pausa'); }
+  if(resp && resp.slice(0,16).indexOf('"conflicto"') >= 0){
+    // Otra persona guardó mientras esta preparaba su guardado: el servidor NO guardó y devuelve el documento al día
+    const er = new Error('conflicto'); try{ er.fresco = JSON.parse(resp).doc; }catch(e){} throw er;
+  }
   if(resp && resp.indexOf('sinAutorizacion') >= 0){
     if(servidorSeguro){ sesionVencida(); throw new Error('sinToken'); }
     throw new Error('sin autorización — revisa que el código del Apps Script esté actualizado');
@@ -1881,6 +1885,11 @@ async function nubeEscribir(valor){
     throw new Error('version');
   }
   if(resp && resp.indexOf('"tk"') >= 0){ try{ const j = JSON.parse(resp); if(j && j.tk) guardarToken(j.tk); }catch(e){} }   // cambió su contraseña: el servidor entrega la llave nueva
+  // El servidor SIEMPRE responde {"ok":true} cuando guardó. Cualquier otra cosa (página de error de Google, servidor ocupado,
+  // respuesta vacía) significa que NO se guardó: antes se daba por guardado igual y al volver a entrar faltaban las notas.
+  if(servidorSeguro && !(resp && resp.indexOf('"ok":true') >= 0)){
+    throw new Error(resp && resp.indexOf('ocupado') >= 0 ? 'servidor ocupado' : 'el servidor no confirmó el guardado');
+  }
   return true;
 }
 /* Pide al Apps Script SOLO los datos de un estudiante (las suyas y las de su
@@ -2571,13 +2580,38 @@ function programarGuardado(ms){
   if(flushTimer) clearTimeout(flushTimer);
   flushTimer = setTimeout(flush, ms);
 }
+/* Verificación del guardado: lo que cada docente guarda pasa por un filtro del servidor (solo sus aulas). Si el servidor
+   descarta algo, antes la pantalla seguía mostrándolo como guardado y se perdía al volver a entrar. Ahora se compara. */
+const MAPAS_VERIF = ['calificaciones','estados','observaciones','boletaDatos','hojas','actividades','tareas','complemento'];
+function snapVerif(doc){
+  const s = {};
+  MAPAS_VERIF.forEach(n=>{ const o = doc[n] || {}; const m = {}; Object.keys(o).forEach(k=>{ m[k] = JSON.stringify(o[k]); }); s[n] = m; });
+  const c = doc.caract || {};
+  ['datos','obs'].forEach(n=>{ const o = c[n] || {}; const m = {}; Object.keys(o).forEach(k=>{ m[k] = JSON.stringify(o[k]); }); s['caract.'+n] = m; });
+  return s;
+}
+function cambiosVerif(antes, despues){
+  const out = [];
+  Object.keys(despues).forEach(n=>{
+    const a = antes[n] || {}, d = despues[n] || {};
+    Object.keys(d).forEach(k=>{ if(a[k] !== d[k]) out.push([n,k,d[k]]); });
+    Object.keys(a).forEach(k=>{ if(d[k] === undefined) out.push([n,k,undefined]); });
+  });
+  return out;
+}
+function valorVerif(doc, n, k){
+  const o = n.indexOf('caract.')===0 ? ((doc.caract||{})[n.slice(7)] || {}) : (doc[n] || {});
+  return o[k] === undefined ? undefined : JSON.stringify(o[k]);
+}
 async function flush(){
   if(guardando || pendientes.length===0) return;
   guardando = true;
   const lote = pendientes.slice();
-  let exito = false;
+  let exito = false, noConfirmado = false, huboConflicto = false;
   try{
-    const remoto = await leerDoc();
+    let remoto = null;
+    if(window._frescaConflicto && Date.now() - (window._frescaT||0) < 8000){ remoto = window._frescaConflicto; window._frescaConflicto = null; }   // el servidor ya devolvió el documento al día
+    else remoto = await leerDoc();
     if(!remoto){
       // La lectura falló (corte de internet, Apps Script no respondió a
       // tiempo, etc.) — NO hay que asumir que la copia local de esta
@@ -2589,7 +2623,10 @@ async function flush(){
       throw new Error('No se pudo leer el documento actual antes de guardar');
     }
     const base = remoto;
+    const verificar = !!(motor==='nube' && servidorSeguro && currentUser && !sesionEstudiante && !isAdmin(currentUser));
+    const _antes = verificar ? snapVerif(base) : null;
     lote.forEach(m=>{ try{ m(base); }catch(e){ console.error('reaplicar', e); } });
+    const _cambios = verificar ? cambiosVerif(_antes, snapVerif(base)) : [];
     // Dos pestañas/sesiones pudieron calcular el mismo "siguiente número"
     // de reporte antes de que ninguna alcanzara a sincronizar con la otra
     // (por eso a veces dos reportes distintos salían con el mismo N°). Antes
@@ -2606,6 +2643,22 @@ async function flush(){
       }catch(e){}
     }
     await escribirDoc(base);
+    if(verificar && _cambios.length){
+      // Se vuelve a leer lo que quedó en la nube y se compara con lo que esta persona acaba de guardar
+      let perdidos = [];
+      try{
+        const nube = await leerDoc();
+        if(nube) perdidos = _cambios.filter(c=>valorVerif(nube, c[0], c[1]) !== c[2]);
+      }catch(e){ console.error('verificación', e); }
+      if(perdidos.length){
+        console.error('El servidor no conservó', perdidos.length, 'cambios', perdidos.slice(0,10).map(c=>c[0]+' '+c[1]));
+        window._noGuardado = (window._noGuardado||0) + perdidos.length;
+        window._verifFallos = (window._verifFallos||0) + 1;
+        if(window._verifFallos < 3) throw new Error('El servidor no conservó '+perdidos.length+' cambios');   // se reintenta un par de veces
+        window._verifFallos = 0; noConfirmado = true;   // si sigue igual, no es un problema de red: se avisa con claridad y se deja de insistir
+        showToast('⚠ '+perdidos.length+' cambio(s) NO quedaron guardados en el servidor. Es posible que no tengas permiso sobre esa aula o materia. Avisa a Dirección y no cierres la plataforma.');
+      }else{ window._verifFallos = 0; }
+    }
     // Mientras se leía/guardaba (dos idas y vueltas a la nube), el usuario
     // pudo haber hecho más cambios (por ejemplo, borrar otra nota). Esos
     // cambios ya quedaron en pendientes pero todavía no en "base": hay que
@@ -2619,16 +2672,24 @@ async function flush(){
     intentosFallidos = 0;
     exito = true;
   }catch(e){
-    console.error('guardar', e);
-    intentosFallidos++;
+    if(e && e.message === 'conflicto' && (window._conflictosSeguidos||0) < 12){
+      // No es un fallo: alguien guardó justo antes. Se reaplican los cambios sobre lo más nuevo y se vuelve a intentar enseguida
+      huboConflicto = true; window._conflictosSeguidos = (window._conflictosSeguidos||0) + 1;
+      window._frescaConflicto = e.fresco || null; window._frescaT = Date.now();
+    }else{
+      console.error('guardar', e);
+      intentosFallidos++;
+    }
   }finally{
     // pase lo que pase, nunca queda bloqueado
     guardando = false;
   }
+  if(huboConflicto){ programarGuardado(120 + Math.floor(Math.random()*500)); return; }
+  if(exito) window._conflictosSeguidos = 0;
   if(exito){
     if(pendientes.length>0){ programarGuardado(300); }
     else{
-      setSyncStatus('ok');
+      setSyncStatus(noConfirmado ? 'error' : 'ok');
       // No reconstruir la pantalla si el maestro sigue escribiendo en un
       // campo (por ejemplo, pasó al siguiente campo de la fila y ese
       // guardado en segundo plano terminó mientras seguía tecleando):
