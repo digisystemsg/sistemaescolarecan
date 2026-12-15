@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-15-1715">
+<meta name="app-version" content="2026-12-15-1815">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-15-1715';
+const APP_VERSION = '2026-12-15-1815';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1258,6 +1258,7 @@ async function revisarVersionNueva(){
     const fz = txt.match(/name="force-update" content="([^"]+)"/);   // "forzar una vez": si la página nueva lo trae, se actualiza sola aunque ya pasó la fecha límite
     _forzarToken = fz ? fz[1] : '';
     _versionNueva = m[1];
+    try{ if(document.getElementById('forzarActCard') && _puedoActualizarYa()) render(); }catch(e){}   // habilita el botón de "Forzar" si estaba abierto
     autoActualizar();
   }catch(e){}
 }
@@ -5694,21 +5695,33 @@ function revisarForzarAct(){
 function forzarActualizacionTodos(){
   if(!currentUser || !isAdmin(currentUser)) return;
   const t = new Date().toISOString(), por = currentUser.nombre;
-  commit(d=>{ d.ajustes = d.ajustes || {}; d.ajustes.forzarAct = {t:t, por:por}; });
+  const ver = APP_VERSION;
+  commit(d=>{ d.ajustes = d.ajustes || {}; d.ajustes.forzarAct = {t:t, por:por, v:ver}; });
   try{ registrar('Actualización', 'Forzó la actualización de la plataforma para todos'); }catch(e){}
   viewState.forzarConfirmar = false;
   showToast('Listo: cada dispositivo se actualiza solo cuando no tenga nada a medias.');
   render();
 }
+/* El botón solo se habilita si hay una versión nueva: o este dispositivo detectó una más nueva en GitHub,
+   o la versión de esta página es distinta de la que se forzó la última vez. */
+function hayVersionNuevaParaForzar(){
+  const f = (DB.ajustes||{}).forzarAct;
+  if(typeof _versionNueva !== 'undefined' && _versionNueva && _versionNueva !== APP_VERSION) return true;
+  if(!f) return true;                      // nunca se ha forzado
+  return !!f.v && f.v !== APP_VERSION;     // ya se forzó con esta misma versión: no hace falta otra vez
+}
 function renderForzarActCard(){
   if(!currentUser || sesionEstudiante || !isAdmin(currentUser)) return '';
   const f = (DB.ajustes||{}).forzarAct;
-  return `<div class="card" style="margin-bottom:18px;">
+  const hay = hayVersionNuevaParaForzar();
+  return `<div class="card" id="forzarActCard" style="margin-bottom:18px;">
     <h3 style="margin:0 0 4px;">🔄 Forzar actualización</h3>
     <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">Hace que cada persona que esté usando la plataforma se actualice sola a la última versión que subiste a GitHub. Espera a que no tenga cambios sin guardar, ventanas abiertas ni esté escribiendo. Solo funciona en dispositivos que ya tengan la versión 2026-12-12-2100 o una más nueva; los demás siguen viendo el botón "Actualizar".${f&&f.t?` <b>Última vez:</b> ${esc(fechaHoraRegistro(f.t))}${f.por?' · '+esc(f.por):''}.`:''}</p>
     ${viewState.forzarConfirmar
       ? `<span style="font-weight:700;margin-right:10px;">¿Seguro? Se actualizará a todos.</span><button class="btn btn-primary" onclick="forzarActualizacionTodos()">Sí, forzar</button> <button class="btn" onclick="viewState.forzarConfirmar=false; render();">Cancelar</button>`
-      : `<button class="btn btn-primary" onclick="viewState.forzarConfirmar=true; render();">🔄 Forzar actualización para todos</button>`}
+      : (hay
+        ? `<button class="btn btn-primary" onclick="viewState.forzarConfirmar=true; render();">🔄 Forzar actualización para todos</button>`
+        : `<button class="btn btn-primary" disabled style="opacity:.5; cursor:not-allowed;">🔄 Forzar actualización para todos</button> <span class="nota-chica">No hay una versión nueva. Cuando subas un archivo nuevo a GitHub, el botón se habilita.</span>`)}
   </div>`;
 }
 function renderEnviarAviso(){
@@ -5722,6 +5735,7 @@ function renderEnviarAviso(){
     <div id="av_lista" style="margin:0 0 12px;">${avListaHTML()}</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start;">
       <textarea id="av_texto" maxlength="300" rows="2" placeholder="Escribe el mensaje (máximo 300 letras)" style="flex:1 1 260px;min-width:0;"></textarea>
+      <button type="button" class="btn" title="Emoticones" onclick="emojiPanel('av_texto', this)" style="font-size:20px;padding:6px 10px;">😊</button>
       <button class="btn btn-primary" onclick="enviarAviso()">Enviar mensaje</button>
     </div>
     ${ult.length?`<div style="margin-top:12px;font-size:13.5px;color:var(--muted);"><b>Últimos enviados:</b><ul style="margin:6px 0 0;padding-left:20px;">${ult.map(a=>`<li>a ${esc(para(a))}: ${esc(a.texto.length>70?a.texto.slice(0,70)+'…':a.texto)} <button class="icon-btn" onclick="abrirAvisoPorId('${esc(a.id)}')">💬 Abrir conversación${(a.respuestas||[]).length?' ('+(a.respuestas||[]).length+')':''}</button></li>`).join('')}</ul></div>`:''}
@@ -5764,13 +5778,95 @@ function avisoMarcarN(id, n){
   const k = avisoNKey(); _avisosNMem[k] = _avisosNMem[k]||{}; _avisosNMem[k][id] = Math.max(n, _avisosNMem[k][id]||0);
   try{ const o = JSON.parse(localStorage.getItem(k)||'{}')||{}; o[id] = Math.max(n, o[id]||0); const ids = Object.keys(o); if(ids.length>60) ids.slice(0,ids.length-60).forEach(x=>delete o[x]); localStorage.setItem(k, JSON.stringify(o)); }catch(e){}
 }
+/* Panel de emoticones: se pone al lado de un cuadro de texto y agrega el emoticón donde está el cursor */
+const EMOJIS = ['😊','😀','😁','😂','🤣','😉','😍','🥰','😘','😎','🤗','🤔','😅','😢','😭','😮','😴','🙄','😇','🥳','👍','👎','👏','🙌','🙏','💪','👌','✌️','🤝','👋','❤️','💙','💛','💚','🌟','✨','🎉','🎄','🎁','🔥','✅','❌','⚠️','📌','📅','📚','✏️','🍎'];
+function emojiPanel(idTexto, btn){
+  const viejo = document.getElementById('emoji_pop'); if(viejo){ const mismo = viejo._para===idTexto; viejo.remove(); if(mismo) return; }
+  const t = document.getElementById(idTexto); if(!t || !btn) return;
+  const o = document.createElement('div'); o.id = 'emoji_pop'; o._para = idTexto;
+  const r = btn.getBoundingClientRect();
+  o.style.cssText = 'position:fixed;z-index:2147483000;background:#fff;border:1px solid #C9D3E8;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.28);padding:8px;width:min(300px,calc(100vw - 20px));display:grid;grid-template-columns:repeat(8,1fr);gap:2px;';
+  o.style.left = Math.max(10, Math.min(r.left, window.innerWidth - 310)) + 'px';
+  o.style.bottom = Math.max(10, window.innerHeight - r.top + 6) + 'px';
+  o.innerHTML = EMOJIS.map(e=>`<button type="button" style="border:0;background:none;font-size:22px;cursor:pointer;padding:3px;border-radius:8px;">${e}</button>`).join('');
+  o.addEventListener('mousedown', ev=>ev.preventDefault());   // no quita el cursor del cuadro de texto
+  o.addEventListener('click', ev=>{
+    const b = ev.target.closest('button'); if(!b) return;
+    const e = b.textContent, max = Number(t.getAttribute('maxlength')) || 0;
+    const ini = t.selectionStart == null ? t.value.length : t.selectionStart, fin = t.selectionEnd == null ? ini : t.selectionEnd;
+    const nuevo = t.value.slice(0, ini) + e + t.value.slice(fin);
+    if(max && nuevo.length > max){ showToast('Llegaste al límite de '+max+' letras.'); return; }
+    t.value = nuevo; const pos = ini + e.length;
+    try{ t.focus(); t.setSelectionRange(pos, pos); }catch(x){}
+    t.dispatchEvent(new Event('input', {bubbles:true}));
+  });
+  document.body.appendChild(o);
+  setTimeout(()=>{ const cerrar = ev=>{ if(!o.contains(ev.target) && ev.target!==btn){ o.remove(); document.removeEventListener('mousedown', cerrar, true); document.removeEventListener('touchstart', cerrar, true); } }; document.addEventListener('mousedown', cerrar, true); document.addEventListener('touchstart', cerrar, true); }, 0);
+}
+function avisoPartIds(a){ return [a.deId].concat(Array.isArray(a.para) ? a.para : (a.para && a.para!=='todos' ? [a.para] : [])).filter((v,i,arr)=>v && arr.indexOf(v)===i); }
+function avisoNombreDe(id, a){ return ((DB.docentes||[]).find(d=>d.id===id)||{}).nombre || (id===a.deId ? (a.deNombre||'Dirección') : 'Otra persona'); }
+/* Sonido corto al recibir un mensaje (no necesita archivos) */
+let _avAudio = null;
+function avisoSonido(){
+  try{
+    const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return;
+    _avAudio = _avAudio || new AC(); if(_avAudio.state==='suspended') _avAudio.resume();
+    const t0 = _avAudio.currentTime;
+    [[880,0],[1175,0.16]].forEach(([f,dt])=>{
+      const o = _avAudio.createOscillator(), g = _avAudio.createGain();
+      o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(_avAudio.destination);
+      g.gain.setValueAtTime(0.0001, t0+dt); g.gain.exponentialRampToValueAtTime(0.25, t0+dt+0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0+dt+0.3);
+      o.start(t0+dt); o.stop(t0+dt+0.32);
+    });
+  }catch(e){}
+}
+const _avSonado = {};
+function avisoRevisarSonido(){
+  if(!currentUser || sesionEstudiante || !Array.isArray(DB.avisos)) return;
+  const vistos = avisoNVistos(); let suena = false;
+  DB.avisos.forEach(x=>{
+    if(!x || !avisoEsParticipante(x, currentUser)) return;
+    const ms = avisoMsgs(x), ajenos = ms.filter(m=>m.deId!==currentUser.id).length;
+    if(_avSonado[x.id]===undefined) _avSonado[x.id] = ms.slice(0, vistos[x.id]||0).filter(m=>m.deId!==currentUser.id).length;
+    if(ajenos > _avSonado[x.id]){ suena = true; }
+    _avSonado[x.id] = ajenos;
+  });
+  if(suena) avisoSonido();
+}
+/* Quién ya leyó: cada persona guarda cuántos mensajes de la conversación ha visto */
+function avisoLecturaMarcar(a, n){
+  if(!a || !currentUser) return;
+  const yo = currentUser.id;
+  if(((a.leidos||{})[yo]||0) >= n) return;
+  const id = a.id;
+  commit(cambioAuto(doc=>{ const x = (doc.avisos||[]).find(y=>y && y.id===id); if(!x) return; x.leidos = x.leidos || {}; if((x.leidos[yo]||0) < n) x.leidos[yo] = n; }));
+}
+let _avEscTs = 0;
+function avisoEscribiendoMarcar(id){
+  const ahora = Date.now(); if(ahora - _avEscTs < 4000) return; _avEscTs = ahora;
+  const yo = currentUser.id;
+  commit(cambioAuto(doc=>{ const x = (doc.avisos||[]).find(y=>y && y.id===id); if(!x) return; x.escribe = x.escribe || {}; x.escribe[yo] = Date.now(); }));
+}
+function avisoQuienEscribe(a){
+  const ahora = Date.now(), e = a.escribe || {};
+  return avisoPartIds(a).filter(id=>id!==currentUser.id && e[id] && ahora - e[id] < 7000).map(id=>avisoNombreDe(id, a));
+}
 function avisoHoraTxt(ts){ try{ return new Date(ts).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } }
 function avisoMsgsHTML(a){
-  return avisoMsgs(a).map(m=>{
+  const lei = a.leidos || {}, otros = avisoPartIds(a);
+  return avisoMsgs(a).map((m, i)=>{
     const mio = m.deId===currentUser.id;
+    let visto = '';
+    if(mio){
+      const quienes = otros.filter(id=>id!==currentUser.id && (lei[id]||0) >= i+1).map(id=>avisoNombreDe(id, a));
+      const total = otros.filter(id=>id!==currentUser.id).length;
+      visto = quienes.length
+        ? `<div style="font-size:11.5px;color:#2F7D4F;margin:2px 4px 0;">✓✓ Leído${total>1 ? ' por ' + esc(quienes.join(', ')) + (quienes.length<total ? ' (faltan '+(total-quienes.length)+')' : '') : ''}</div>`
+        : `<div style="font-size:11.5px;color:#8a94ab;margin:2px 4px 0;">✓ Enviado</div>`;
+    }
     return `<div style="display:flex;flex-direction:column;align-items:${mio?'flex-end':'flex-start'};margin:6px 0;">
       <div style="font-size:12px;color:#4d5a75;margin:0 4px 2px;">${mio?'Tú':esc(m.deNombre||'Dirección')} · ${avisoHoraTxt(m.ts)}</div>
-      <div style="max-width:88%;padding:8px 12px;border-radius:12px;background:${mio?'#DCE8FB':'#F1F3F8'};white-space:pre-wrap;word-break:break-word;font-size:15.5px;line-height:1.4;">${esc(m.texto)}</div></div>`;
+      <div style="max-width:88%;padding:8px 12px;border-radius:12px;background:${mio?'#DCE8FB':'#F1F3F8'};white-space:pre-wrap;word-break:break-word;font-size:15.5px;line-height:1.4;">${esc(m.texto)}</div>${visto}</div>`;
   }).join('');
 }
 function avisoBuscar(id){ return (DB.avisos||[]).find(x=>x && x.id===id); }
@@ -5785,8 +5881,10 @@ function mostrarChatAviso(a, previa){
     <div style="font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#2F5FB3;">📣 Mensaje instantáneo${grupo?' · conversación de grupo':''}</div>
     <div id="av_part" style="font-size:12.5px;color:#4d5a75;margin:4px 0 8px;"></div>
     <div id="av_msgs" style="flex:1;min-height:80px;overflow:auto;border-top:1px solid #e3e8f2;border-bottom:1px solid #e3e8f2;padding:4px 2px;"></div>
+    <div id="av_typing" style="font-size:12.5px;color:#4d5a75;min-height:18px;margin-top:4px;font-style:italic;"></div>
     <div style="display:flex;gap:8px;margin-top:10px;align-items:flex-end;">
       <textarea id="av_resp" rows="2" maxlength="300" placeholder="Escribe tu respuesta…" style="flex:1;min-width:0;"></textarea>
+      <button type="button" class="btn" title="Emoticones" onclick="emojiPanel('av_resp', this)" style="font-size:20px;padding:6px 10px;">😊</button>
       <button class="btn btn-primary" id="av_enviar">Responder</button>
     </div>
     <button class="btn" id="aviso_ok" style="margin-top:10px;width:100%;">Cerrar</button>
@@ -5797,11 +5895,16 @@ function mostrarChatAviso(a, previa){
     const x = d._avPrevia ? d._avDatos : (avisoBuscar(d._avId) || d._avDatos);
     const n = avisoMsgs(x).length;
     document.getElementById('av_part').textContent = 'Participan: ' + avisoParticipantesNombres(x).join(', ');
-    if(n !== d._avN){
-      d._avN = n;
-      const c = document.getElementById('av_msgs'); c.innerHTML = avisoMsgsHTML(x); c.scrollTop = c.scrollHeight;
-      if(!d._avPrevia) avisoMarcarN(x.id, n);
+    const firma = n + '|' + JSON.stringify(x.leidos||{});
+    if(firma !== d._avFirma){
+      const nuevoMsg = n !== d._avN;
+      d._avN = n; d._avFirma = firma;
+      const c = document.getElementById('av_msgs'); c.innerHTML = avisoMsgsHTML(x); if(nuevoMsg) c.scrollTop = c.scrollHeight;
+      if(!d._avPrevia && nuevoMsg) avisoMarcarN(x.id, n);
     }
+    if(!d._avPrevia) avisoLecturaMarcar(x, n);
+    const quien = d._avPrevia ? [] : avisoQuienEscribe(x);
+    const tp = document.getElementById('av_typing'); if(tp) tp.textContent = quien.length ? (quien.join(' y ') + (quien.length>1 ? ' están escribiendo…' : ' está escribiendo…')) : '';
   };
   d._avPintar = pintar; pintar();
   if(previa) agregarCierrePrevia(d);
@@ -5811,6 +5914,7 @@ function mostrarChatAviso(a, previa){
     if(d._avPrevia){ showToast('Es solo una vista previa: no se envía nada.'); t.value=''; return; }
     if(responderAviso(d._avId, txt)){ t.value=''; pintar(); }
   };
+  document.getElementById('av_resp').addEventListener('input', ()=>{ if(!d._avPrevia && d._avId && document.getElementById('av_resp').value) avisoEscribiendoMarcar(d._avId); });
   document.getElementById('av_resp').addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); document.getElementById('av_enviar').click(); } });
   document.getElementById('aviso_ok').onclick = ()=>{ if(!d._avPrevia){ const x = avisoBuscar(d._avId); if(x){ avisoMarcarN(x.id, avisoMsgs(x).length); avisoMarcarLeido(x.id); } } d.remove(); setTimeout(revisarAvisos,300); };
   setTimeout(()=>{ const t=document.getElementById('av_resp'); if(t) t.focus(); }, 100);
@@ -5826,6 +5930,7 @@ function responderAviso(id, texto){
     x.respuestas.push({id:rid, deId:currentUser.id, deNombre:nombre, texto, ts:Date.now()});
     if(x.respuestas.length > 100) x.respuestas.splice(0, x.respuestas.length-100);
     x.leidos = x.leidos || {}; x.leidos[currentUser.id] = 1 + x.respuestas.length;
+    if(x.escribe) x.escribe[currentUser.id] = 0;
   });
   const y = avisoBuscar(id); if(y) avisoMarcarN(id, avisoMsgs(y).length);
   return true;
@@ -5894,6 +5999,7 @@ function revisarAvisos(){
   if(document.getElementById('terminos_live')) return;
   if(!currentUser || sesionEstudiante || !Array.isArray(DB.avisos)) return;
   try{ avisosLimpiarDesconectados(); }catch(e){}
+  try{ avisoRevisarSonido(); }catch(e){}
   const live = document.getElementById('aviso_live');
   if(live){ if(live._avPintar && !live._avPrevia) live._avPintar(); return; }
   const vistosN = avisoNVistos(), ahora = Date.now();
