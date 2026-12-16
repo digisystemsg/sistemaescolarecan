@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-15-2155">
+<meta name="app-version" content="2026-12-15-2245">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-15-2155';
+const APP_VERSION = '2026-12-15-2245';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1324,7 +1324,7 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
-  {v:'2026-12-15-2155', items:[
+  {v:'2026-12-15-2245', items:[
     {t:'Caracterización: asistencia y fechas automáticas', x:'Las inasistencias y llegadas tardías salen solas de Asistencia (desde el Período III; en 3° grado, todos los períodos) y las puedes cambiar a mano. Los reportes se cuentan con las fechas del período que pone Dirección.', panel:'boletas', prefs:{bolTab:'caract'}},
   ]},
   {v:'2026-12-15-2100', items:[
@@ -5759,7 +5759,14 @@ function revisarForzarAct(){
   let ult = null; try{ ult = JSON.parse(sessionStorage.getItem('ecan_forz_try')||'null'); }catch(e){}
   if(ult && ult.t === f.t && Date.now() - ult.n < 180000) return;   // evita recargas en bucle
   const ir = ()=>{
-    if(!_puedoActualizarYa()) return false;
+    if(_forzAvisoActivo) return true;   // ya se le mostró el aviso con la cuenta regresiva
+    if(!_puedoActualizarYa()){
+      /* si está trabajando (cambios sin guardar, escribiendo o con una ventana abierta), se le avisa con un minuto para guardar */
+      let ocupado = false;
+      try{ const a = document.activeElement; ocupado = !!(currentUser && !sesionEstudiante && ((pendientes && pendientes.length) || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || document.querySelector('.modal-bg input, .modal-bg textarea'))); }catch(e){}
+      if(ocupado){ mostrarAvisoForzado(f); return true; }
+      return false;
+    }
     try{ localStorage.setItem('ecan_force_seen', f.t); sessionStorage.setItem('ecan_forz_try', JSON.stringify({t:f.t, n:Date.now()})); }catch(e){}
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed; right:14px; bottom:14px; z-index:2147483600; background:#2E5C9A; color:#fff; padding:8px 14px; border-radius:20px; font-size:13px; box-shadow:0 2px 10px rgba(0,0,0,.25)';
@@ -5770,6 +5777,58 @@ function revisarForzarAct(){
   };
   if(ir()) return;
   if(!_forzTimer) _forzTimer = setInterval(()=>{ if(ir()){ clearInterval(_forzTimer); _forzTimer = null; } }, 20000);
+}
+/* ===== Aviso de actualización forzada: un minuto para guardar ===== */
+let _forzAvisoActivo = false, _forzFin = 0, _forzInt = null, _forzMini = false, _forzF = null, _forzYa = false;
+function _forzTxt(r){ return Math.floor(r/60)+':'+String(r%60).padStart(2,'0'); }
+function pintarAvisoForzado(){
+  const d = document.getElementById('aviso_forzado'); if(!d) return;
+  const r = Math.max(0, Math.ceil((_forzFin - Date.now())/1000));
+  if(_forzMini){
+    d.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483600;font-family:Inter,Arial,sans-serif;background:#14284B;color:#fff;border-bottom:4px solid #C8102E;border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:12px;box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:calc(100vw - 32px);flex-wrap:wrap';
+    d.innerHTML = '<span style="font-size:20px">🔄</span><div style="font-size:13px;line-height:1.3"><b>La plataforma se actualiza en</b><br>guarda tus cambios</div><span id="forz_t" style="background:#fbe6ea;color:#C8102E;font-weight:800;font-size:22px;border-radius:20px;padding:4px 14px">'+_forzTxt(r)+'</span><button type="button" id="forz_b1" style="background:#fff;color:#14284B;border:0;border-radius:18px;padding:7px 14px;font-weight:700;font-size:13px;cursor:pointer" onclick="forzarGuardarYActualizar()">Guardar y actualizar</button>';
+  }else{
+    d.style.cssText = 'position:fixed;inset:0;background:rgba(20,40,75,.55);display:flex;align-items:center;justify-content:center;z-index:2147483600;font-family:Inter,Arial,sans-serif;padding:12px';
+    d.innerHTML = '<div style="width:540px;max-width:100%;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.4);text-align:center">'+
+      '<div style="background:#14284B;border-bottom:6px solid #C8102E;padding:18px;color:#fff;font-weight:700;font-size:15px;letter-spacing:.5px">ACTUALIZACIÓN DE LA PLATAFORMA</div>'+
+      '<div style="padding:24px 24px 26px"><div style="font-size:42px;line-height:1">🔄</div>'+
+      '<h2 style="margin:10px 0 8px;color:#14284B;font-size:22px">Tienes un minuto para guardar tus cambios</h2>'+
+      '<p style="margin:0 0 14px;color:#44506b;font-size:15px;line-height:1.5">La plataforma se actualizará para tener la versión más nueva.</p>'+
+      '<div id="forz_t" style="display:inline-block;min-width:130px;padding:8px 22px;border-radius:40px;background:#fbe6ea;color:#C8102E;font-weight:800;font-size:32px">'+_forzTxt(r)+'</div>'+
+      '<div style="height:8px;background:#e3e9f3;border-radius:6px;margin:16px 0 20px;overflow:hidden"><div id="forz_barra" style="width:'+Math.round(r/60*100)+'%;height:100%;background:#C8102E;transition:width .5s linear"></div></div>'+
+      '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">'+
+      '<button type="button" id="forz_b1" style="background:#14284B;color:#fff;border:0;border-radius:24px;padding:11px 22px;font-weight:700;font-size:14px;cursor:pointer" onclick="forzarGuardarYActualizar()">Guardar y actualizar ahora</button>'+
+      '<button type="button" style="background:#fff;color:#14284B;border:2px solid #14284B;border-radius:24px;padding:9px 22px;font-weight:700;font-size:14px;cursor:pointer" onclick="forzarMinimizar()">Quiero guardar mis cambios</button></div>'+
+      '<p style="margin:14px 0 0;color:#6b7690;font-size:12.5px">Con "Quiero guardar mis cambios" este aviso se hace pequeño y puedes seguir trabajando mientras baja el tiempo.</p></div></div>';
+  }
+}
+function mostrarAvisoForzado(f){
+  if(_forzAvisoActivo) return;
+  _forzAvisoActivo = true; _forzF = f; _forzFin = Date.now() + 60000; _forzMini = false; _forzYa = false;
+  const d = document.createElement('div'); d.id = 'aviso_forzado'; document.body.appendChild(d);
+  pintarAvisoForzado();
+  _forzInt = setInterval(()=>{
+    const r = Math.max(0, Math.ceil((_forzFin - Date.now())/1000));
+    const t = document.getElementById('forz_t'); if(t) t.textContent = _forzTxt(r);
+    const b = document.getElementById('forz_barra'); if(b) b.style.width = Math.round(r/60*100)+'%';
+    if(r <= 0){ clearInterval(_forzInt); _forzInt = null; forzarGuardarYActualizar(); }
+  }, 500);
+}
+function forzarMinimizar(){ _forzMini = true; pintarAvisoForzado(); }
+async function forzarGuardarTodo(){
+  try{
+    for(let i=0; i<8 && ((pendientes && pendientes.length) || guardando); i++){
+      if(!guardando) await flush(); else await new Promise(r=>setTimeout(r, 700));
+    }
+  }catch(e){}
+}
+async function forzarGuardarYActualizar(){
+  if(_forzYa) return; _forzYa = true;
+  if(_forzInt){ clearInterval(_forzInt); _forzInt = null; }
+  const b = document.getElementById('forz_b1'); if(b){ b.disabled = true; b.textContent = 'Guardando…'; }
+  await forzarGuardarTodo();
+  try{ if(_forzF && _forzF.t){ localStorage.setItem('ecan_force_seen', _forzF.t); sessionStorage.setItem('ecan_forz_try', JSON.stringify({t:_forzF.t, n:Date.now()})); } }catch(e){}
+  actualizarPlataforma();
 }
 function forzarActualizacionTodos(){
   if(!currentUser || !isAdmin(currentUser)) return;
@@ -5795,7 +5854,7 @@ function renderForzarActCard(){
   const hay = hayVersionNuevaParaForzar();
   return `<div class="card" id="forzarActCard" style="margin-bottom:18px;">
     <h3 style="margin:0 0 4px;">🔄 Forzar actualización</h3>
-    <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">Hace que cada persona que esté usando la plataforma se actualice sola a la última versión que subiste a GitHub. Espera a que no tenga cambios sin guardar, ventanas abiertas ni esté escribiendo. Solo funciona en dispositivos que ya tengan la versión 2026-12-12-2100 o una más nueva; los demás siguen viendo el botón "Actualizar".${f&&f.t?` <b>Última vez:</b> ${esc(fechaHoraRegistro(f.t))}${f.por?' · '+esc(f.por):''}.`:''}</p>
+    <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">Hace que cada persona que esté usando la plataforma se actualice sola a la última versión que subiste a GitHub. Si la persona está trabajando, le aparece un aviso en medio de la pantalla con un minuto para guardar sus cambios; al terminar el tiempo la plataforma se actualiza sola. Solo funciona en dispositivos que ya tengan la versión 2026-12-12-2100 o una más nueva; los demás siguen viendo el botón "Actualizar".${f&&f.t?` <b>Última vez:</b> ${esc(fechaHoraRegistro(f.t))}${f.por?' · '+esc(f.por):''}.`:''}</p>
     ${viewState.forzarConfirmar
       ? `<span style="font-weight:700;margin-right:10px;">¿Seguro? Se actualizará a todos.</span><button class="btn btn-primary" onclick="forzarActualizacionTodos()">Sí, forzar</button> <button class="btn" onclick="viewState.forzarConfirmar=false; render();">Cancelar</button>`
       : (hay
@@ -17748,11 +17807,11 @@ function caractHtml(grado, p, vista){
   '.tag{ position:absolute; right:0; top:28px; background:#C8102E; color:#fff; font-weight:bold; font-size:13px; padding:10px 18px 10px 28px; clip-path:polygon(14px 0,100% 0,100% 100%,0 100%); }'+
   '.cu{ flex:1; padding:12px 32px; overflow:hidden; } .dt{ display:flex; gap:10px; margin-bottom:8px; flex-wrap:wrap; } .ch{ background:#eef1f7; border:1px solid #cfd8ea; color:#14284B; border-radius:14px; padding:4px 12px; font-size:12px; } .ch b{ color:#C8102E; }'+
   'h3{ font-size:14px; color:#14284B; margin:6px 0; } p{ margin:4px 0; }'+
-  '.ob{ margin-top:10px; padding:8px 12px; border-left:4px solid #C8102E; background:#f5f7fb; border-radius:6px; font-size:12px; }'+
+  '.ob{ margin-top:10px; padding:8px 12px; border:1px solid #000; border-left:4px solid #C8102E; background:#f5f7fb; border-radius:6px; font-size:12px; }'+
   '.pie{ flex:none; height:38px; background:#14284B; border-top:5px solid #C8102E; color:#fff; font-size:11px; display:flex; align-items:center; justify-content:space-between; padding:0 32px; }'+
   '.tg{ border-collapse:collapse; width:100%; font-size:11.5px; } .tg th{ background:#14284B; color:#fff; padding:6px 4px; font-size:10.5px; line-height:1.2; } .tg td{ padding:6px 4px; text-align:center; border-bottom:1px solid #e3e9f3; } .tg.ap td{ padding:2px 3px; font-size:10px; }'+
   '.tg tr:nth-child(even) td{ background:#f7f9fc; } .tg .nm{ text-align:left; white-space:nowrap; font-weight:bold; color:#14284B; } .tg th.nm{ color:#fff; } .tg th.v{ height:34mm; padding:2px; } .tg th.v div{ writing-mode:vertical-rl; transform:rotate(180deg); margin:auto; font-size:9pt; } .tg .rp{ white-space:nowrap; } .tg th.gr{ border-bottom:1px solid #5b7db1; } .tg th.sb{ background:#1d3866; padding:3px 0; width:28px; } .tg td.rc{ width:28px; padding-left:0; padding-right:0; }'+
-  '.tg .mg td{ font-weight:bold; background:#fbe6ea !important; color:#14284B; } .rj{ color:#C8102E; font-weight:bold; }'+
+  '.tg th,.tg td{ border:1px solid #000; } .tg td{ color:#000; } .tg td.rj{ color:#C8102E; } .tg th.nm{ color:#fff; } .tg .mg td{ font-weight:bold; background:#fbe6ea !important; color:#14284B; } .rj{ color:#C8102E; font-weight:bold; }'+
   '.tf{ border-collapse:collapse; width:100%; font-size:9.5pt; } .tf td,.tf th{ border-bottom:1px solid #e3e9f3; padding:3px 6px; vertical-align:top; } .tf .hd th{ background:#14284B; color:#fff; text-align:left; } .tf .ar{ font-weight:bold; color:#C8102E; width:28mm; } .tf td:nth-child(2){ width:62mm; } .op{ display:inline-block; margin-right:10px; white-space:nowrap; }'+
   '</style></head><body>'+barra+cuerpo+auto+'</body></html>';
 }
@@ -21111,7 +21170,10 @@ function neTabla(estId, grado, p){
   let nAct = 0;
   asigs.forEach(a=>{
     getActividades(grado, a.id, p).forEach((ac,i)=>{ if(neNota(getComp(estId, a.id, p, 'act:'+ac.id))!==null || getEstado(estId, a.id, p, ac.id)) nAct = Math.max(nAct, i+1); });
+    const nh = filasTarea(grado, a.id, p).length;   // tareas que el docente puso en su Hoja de tareas
+    if(nh > nAct) nAct = nh;
   });
+  let hayNA = false;
   const cols = [];
   for(let i=1;i<=nAct;i++) cols.push({tipo:'act', n:i, t:'T '+i});
   let hayRec = false;
@@ -21125,7 +21187,11 @@ function neTabla(estId, grado, p){
     const acts = getActividades(grado, a.id, p);
     const celdas = cols.map(c=>{
       let v = null, nr = false;
-      if(c.tipo==='act'){ const ac = acts[c.n-1]; v = ac ? neNota(getComp(estId, a.id, p, 'act:'+ac.id)) : null; }
+      if(c.tipo==='act'){
+        const nh = filasTarea(grado, a.id, p).length;
+        if(nh > 0 && c.n > nh){ hayNA = true; return '<td class="na">N/A</td>'; }   // esta materia tiene menos tareas
+        const ac = acts[c.n-1]; v = ac ? neNota(getComp(estId, a.id, p, 'act:'+ac.id)) : null;
+      }
       else if(c.tipo==='rub'){ v = neNota(getComp(estId, a.id, p, c.key)); if(v===10 && getEstado(estId, a.id, p, c.key)==='norealizado') nr = true; }
       else{
         const suf = c.tipo==='rec' ? claveRecuperacion : claveRecExtra;
@@ -21138,7 +21204,7 @@ function neTabla(estId, grado, p){
     const pv = pi===null ? null : pi;
     return '<tr><td class="mt">'+dosLineasTexto(a.nombre)+'</td>'+celdas+'<td class="pr'+(pv!==null && pv<70?' bad':'')+'">'+neFmt(pv)+'</td></tr>';
   }).join('');
-  return '<table class="ne-t"><thead><tr><th style="text-align:left">Materia</th>'+cols.map(c=>'<th>'+esc(c.t)+'</th>').join('')+'<th>Nota del período</th></tr></thead><tbody>'+filas+'</tbody></table>';
+  return '<table class="ne-t"><thead><tr><th style="text-align:left">Materia</th>'+cols.map(c=>'<th>'+esc(c.t)+'</th>').join('')+'<th>Nota del período</th></tr></thead><tbody>'+filas+'</tbody></table>'+(hayNA ? '<p style="margin:6px 2px 0;font-size:12px;color:#6b7690;"><b>N/A</b> = No Aplica (esa materia tiene menos tareas).</p>' : '');
 }
 /* Comentarios de los docentes, sin nombre del docente */
 function neComentarios(estId, grado, p){
@@ -21199,7 +21265,7 @@ function renderNotasEstudiante(grado, gradosVisibles){
   return filtros + `<style>
     .ne-t{width:100%;border-collapse:collapse;font-size:13px}.ne-t th{background:${NE_COLOR_AZUL};color:#fff;padding:7px 6px;font-size:11.5px}
     .ne-t td{padding:7px 6px;text-align:center;border-bottom:1px solid var(--line)}.ne-t td.mt{text-align:left;font-weight:700;color:${NE_COLOR_AZUL};line-height:1.25}
-    .ne-t td.bad{color:${NE_COLOR_ROJO};font-weight:700}.ne-t td.pr{background:#fbe6ea;color:${NE_COLOR_AZUL};font-weight:700}.ne-t td.pr.bad{color:${NE_COLOR_ROJO}}
+    .ne-t td.na{color:#8a94a8;font-size:12px}.ne-t td.bad{color:${NE_COLOR_ROJO};font-weight:700}.ne-t td.pr{background:#fbe6ea;color:${NE_COLOR_AZUL};font-weight:700}.ne-t td.pr.bad{color:${NE_COLOR_ROJO}}
     .ne-cond{display:inline-block;margin:12px 0 4px;padding:8px 14px;border-radius:20px;background:#eef1f7;color:${NE_COLOR_AZUL};font-weight:700}.ne-cond b{color:${NE_COLOR_ROJO}}
     .ne-lst{margin:6px 0 0;padding:0;list-style:none}.ne-lst li{padding:8px 12px;margin:6px 0;border-left:4px solid ${NE_COLOR_ROJO};background:#f5f7fb;border-radius:6px;font-size:13.5px;line-height:1.45;color:#1d2b4a}
   </style>
@@ -21240,7 +21306,7 @@ function descargarNotasEstudiante(estId, p){
   '.dt{ display:flex; gap:10px; margin-bottom:14px; } .ch{ background:#eef1f7; border:1px solid #cfd8ea; border-radius:14px; padding:5px 12px; font-size:13px; } .ch b{ color:'+R+'; }'+
   '.ne-t{ width:100%; border-collapse:collapse; font-size:12px; } .ne-t th{ background:'+N+'; color:#fff; padding:6px 4px; font-size:11px; }'+
   '.ne-t td{ padding:6px 4px; text-align:center; border-bottom:1px solid #e3e9f3; } .ne-t tr:nth-child(even) td{ background:#f7f9fc; } .ne-t td.mt{ text-align:left; font-weight:bold; color:'+N+'; line-height:1.25; }'+
-  '.ne-t td.bad{ color:'+R+'; font-weight:bold; } .ne-t td.pr{ background:#fbe6ea !important; font-weight:bold; color:'+N+'; } .ne-t td.pr.bad{ color:'+R+'; }'+
+  '.ne-t td.na{ color:#8a94a8; font-size:11px; } .ne-t td.bad{ color:'+R+'; font-weight:bold; } .ne-t td.pr{ background:#fbe6ea !important; font-weight:bold; color:'+N+'; } .ne-t td.pr.bad{ color:'+R+'; }'+
   '.cond{ display:inline-block; margin:14px 0 4px; padding:8px 14px; border-radius:20px; background:#eef1f7; font-weight:bold; color:'+N+'; } .cond b{ color:'+R+'; }'+
   'h3{ display:table; color:#fff; background:'+N+'; border-radius:14px; padding:4px 14px; font-size:13px; margin:16px 0 6px; }'+
   'ul{ margin:6px 0 0; padding:0; list-style:none; } li{ padding:8px 12px; margin:6px 0; border-left:4px solid '+R+'; background:#f5f7fb; border-radius:6px; font-size:13px; line-height:1.45; page-break-inside:avoid; }'+
