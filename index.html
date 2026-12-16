@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-15-1940">
+<meta name="app-version" content="2026-12-15-2155">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-15-1940';
+const APP_VERSION = '2026-12-15-2155';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1324,6 +1324,12 @@ setInterval(revisarVersionNueva, 5*60*1000);
    Cada versión nueva agrega sus novedades en NOVEDADES (con la versión en que salió). Al entrar, a cada persona se le muestran
    solo las novedades posteriores a la última versión que vio, y que le tocan según su rol. Se guarda por usuario en este navegador. */
 const NOVEDADES = [
+  {v:'2026-12-15-2155', items:[
+    {t:'Caracterización: asistencia y fechas automáticas', x:'Las inasistencias y llegadas tardías salen solas de Asistencia (desde el Período III; en 3° grado, todos los períodos) y las puedes cambiar a mano. Los reportes se cuentan con las fechas del período que pone Dirección.', panel:'boletas', prefs:{bolTab:'caract'}},
+  ]},
+  {v:'2026-12-15-2100', items:[
+    {t:'Notas por aula y estudiante', x:'Ahora puedes ver las notas por aula o por estudiante. Eliges el período y ves todas sus notas, la conducta y los comentarios de los docentes. Abajo puedes escribir tu comentario y descargar todo en PDF con el membrete del colegio.', panel:'matriz'},
+  ]},
   {v:'2026-12-15-1230', items:[
     {t:'Nuevo orden y Recuperación extraordinaria', x:'En Calificaciones, el Cuaderno va después de la Integradora 2 y antes del Examen. Después de la Recuperación hay una columna nueva: Recuperación extraordinaria. Cuenta la nota más alta de las tres.', panel:'calificaciones', para:'todos'}
   ]},
@@ -2329,6 +2335,25 @@ function periodoFinISO(p){
   return '';
 }
 function periodoCerrado(p){ const fin = periodoFinISO(p); return !!fin && hoyISO() > fin; }
+/* Dos cierres por período (los pone Dirección en Personalizar → Fechas de los períodos):
+   - Notas de los docentes: cierran cuando finaliza el período.
+   - Asistencia de los estudiantes: "cierre de asistencia" es el ÚLTIMO DÍA cuya asistencia se puede pasar o editar
+     (los días siguientes ya no). Si no se pone esa fecha, la asistencia cierra cuando finaliza el período, como antes. */
+function periodoCierreISO(p, tipo){
+  const c = ((DB.config && DB.config.periodosFechas) || [])[p-1] || {};
+  return (tipo==='asistencia' && c.cierreAsis) ? c.cierreAsis : periodoFinISO(p);
+}
+function periodoCerradoTipo(p, tipo){
+  if(tipo==='asistencia'){ const c = ((DB.config && DB.config.periodosFechas) || [])[p-1] || {}; if(c.cierreAsis) return false; }   // con fecha de cierre, se revisa día por día
+  const f = periodoCierreISO(p, tipo); return !!f && hoyISO() > f;
+}
+/* ¿Este día ya pasó el cierre de asistencia de su período? */
+function asisDiaCerrado(f){
+  const pf = (DB.config && DB.config.periodosFechas) || [];
+  let p = 0; for(let i=0;i<pf.length;i++){ if(pf[i] && pf[i].inicio && pf[i].inicio <= f) p = i+1; }
+  const c = p ? pf[p-1] : null;
+  return !!(c && c.cierreAsis && f > c.cierreAsis);
+}
 /* Cierre anticipado: si el docente eligió una de las 3 opciones de "Cierre de período y recuperación" para esta aula·materia·período,
    queda cerrado para él aunque el período no haya terminado. "Sin selección" = sigue el calendario normal. */
 function ctxGradoAsigVista(v){
@@ -2339,7 +2364,7 @@ function ctxGradoAsigVista(v){
   return null;
 }
 function cierreAnticipadoVista(v){ const g = ctxGradoAsigVista(v); return !!g && cierreRecRaw(g.grado, g.asigId, v.p)!==''; }
-function periodoCerradoVista(v){ return periodoCerrado(v.p) || cierreAnticipadoVista(v); }
+function periodoCerradoVista(v){ return periodoCerradoTipo(v.p, v.tipo) || cierreAnticipadoVista(v); }
 /* ===== Cierre de período con recuperación =====
    El docente elige, por aula/materia/período, a quién le deja abiertas las notas cuando el período cierra:
    'ninguno' (se bloquea todo, como siempre), 'examen' (quienes dejaron el examen) o 'materia' (quienes dejaron la materia).
@@ -2412,7 +2437,7 @@ function bloqueoPeriodo(){
   if(!currentUser || sesionEstudiante || isAdmin(currentUser)) return null;
   if(_exencionActiva) return null;
   const v = periodoVistaActual(); if(!v) return null;
-  if(v.tipo==='asistencia' && esRegAcademico(currentUser)) return null;
+  if(v.tipo==='asistencia' && esRecepcion(currentUser)) return null;
   if(!periodoCerradoVista(v)) return null;
   if(pmodVigente(currentUser, v.p, v.tipo)) return null;
   return v;
@@ -2422,8 +2447,8 @@ function commitBloqueadoPorPeriodo(){
   if(!b){
     const v = periodoVistaActual();
     if(v && currentUser && !sesionEstudiante){
-      if(isAdmin(currentUser) && periodoCerrado(v.p)) _cerradoTocados[v.p] = true;
-      else { const pm = periodoCerrado(v.p) && pmodVigente(currentUser, v.p, v.tipo);
+      if(isAdmin(currentUser) && periodoCerradoTipo(v.p, v.tipo)) _cerradoTocados[v.p] = true;
+      else { const pm = periodoCerradoTipo(v.p, v.tipo) && pmodVigente(currentUser, v.p, v.tipo);
         if(pm && !_pmodUsados[pm.id]){ _pmodUsados[pm.id] = true; try{ registrar('Permisos', 'Modificó el Período '+v.p+' ('+(PMOD_TIPOS[v.tipo]||v.tipo)+') con permiso autorizado'); }catch(e){} } }
     }
     return false;
@@ -2448,17 +2473,17 @@ function pmodEstadoPill(x){
 }
 function renderAvisoPeriodoCerrado(){
   const v = periodoVistaActual(); if(!v || !currentUser || sesionEstudiante) return '';
-  if(!periodoCerrado(v.p)){
+  if(!periodoCerradoTipo(v.p, v.tipo)){
     if(isAdmin(currentUser) || !cierreAnticipadoVista(v)) return '';
     return `<div class="card" style="margin-bottom:14px; border:1.5px solid #9DB4DC; background:#EEF3FB;"><p style="margin:0; font-size:14px;">🔒 <b>Esta materia ya está cerrada en el Período ${v.p}</b> (usted eligió una opción de "Cierre de período y recuperación"). Solo siguen abiertas las notas de los estudiantes que dejó habilitados. Para volver a abrirla, elija <b>"Sin selección"</b> en ese cuadro y guarde.</p></div>`;
   }
-  const fin = periodoFinISO(v.p);
+  const fin = periodoCierreISO(v.p, v.tipo);
   const finTxt = asisFechaCorta(fin);
   if(isAdmin(currentUser)){
     return `<div class="card" style="margin-bottom:14px; border:2px solid #C62836; background:#FDEAEA;">
       <p style="margin:0; font-size:14px; color:#8D1620;">⚠️ <b style="color:#C62836;">ADVERTENCIA: está modificando un período que ya cerró.</b><br>El Período ${v.p} terminó el ${esc(finTxt)}. Los cambios que haga afectan notas y boletas ya entregadas y quedarán registrados en la bitácora con su nombre.</p></div>`;
   }
-  if(esRegAcademico(currentUser) && v.tipo==='asistencia') return '';
+  if(esRecepcion(currentUser) && v.tipo==='asistencia') return '';
   const pm = pmodVigente(currentUser, v.p, v.tipo);
   if(pm) return `<div class="card" style="margin-bottom:14px; border-left:4px solid #2E9B5A; background:#E6F5EA;"><p style="margin:0; font-size:14px; color:#1C6B3A;">🔓 Tiene un permiso autorizado para modificar el Período ${v.p}, abierto hasta ${esc(fechaHoraRegistro(pm.venceEn))}.</p></div>`;
   const pend = (DB.permisosMod||[]).some(x=>x.userId===currentUser.id && x.estado==='pendiente' && x.periodo===v.p && (x.tipo===v.tipo||x.tipo==='otro'));
@@ -2557,8 +2582,10 @@ function cierreCampoAbierto(el){
   }catch(x){ return false; }
 }
 function commitPermitido(){
-  if(!esRegAcademico(currentUser)) return true;
+  const rec = esRecepcion(currentUser), ra = esRegAcademico(currentUser);
+  if(!rec && !ra) return true;
   const st = String((new Error()).stack || '');
+  if(ra) return /\b(revisarTerminos|revisarCambioClave|avisoMarcarLeido|registrar|registrarVista|cambiarMiClave|quitarMiClave)\b/.test(st);   // Registro académico: solo consulta y descarga
   return /\b(asis(?!Hor)\w*|revisarTerminos|revisarCambioClave|avisoMarcarLeido|registrar|registrarVista|cambiarMiClave|quitarMiClave)\b/.test(st);
 }
 /* Cambios que hace la plataforma sola (latido, bitácora): no cuentan como "cambios sin guardar" de la persona */
@@ -3670,6 +3697,7 @@ function renderGuardarManualBanner(){
       <p style="margin:0; font-size:13.5px; font-weight:600; color:${hay?'#7A5A1C':'var(--primary-dark)'};">${activo?'Guardando…':(hay?'⚠️ Tienes cambios sin guardar':'✓ Todo guardado')}</p>
       <button class="btn ${hay?'btn-primary':''}" ${(hay && !activo)?'':'disabled'} onclick="guardarCambiosManual()">${activo?'Guardando…':'Guardar cambios'}</button>
     </div>
+    ${(viewState.avisoDiez && currentView==='calificaciones' && notasDiezPendientes().length) ? '<div style="margin-top:10px;padding:10px 14px;border-radius:8px;background:#fbe6ea;border:1.5px solid #C8102E;color:#C8102E;font-weight:bold;font-size:13.5px;">⛔ Debes cambiar el estado de las notas de exámenes, recuperación o notas extraordinarias con 10. Elige Realizado o No realizado en las casillas marcadas en rojo.</div>' : ''}
   </div>`;
 }
 function actualizarBotonGuardarManual(){
@@ -3714,6 +3742,14 @@ function guardarCambiosManual(){
     // escrita se queda fuera, sin importar en cuál te hayas quedado con el
     // cursor.
     sincronizarNotasEnPantalla();
+    if(notasDiezPendientes().length){
+      viewState.avisoDiez = true;
+      render();
+      showToast('Hay notas con 10 sin estado. Elige Realizado o No realizado.');
+      try{ const rojoEl = document.querySelector('.estado-sel[style*="C8102E"]'); if(rojoEl) rojoEl.scrollIntoView({block:'center'}); }catch(e){}
+      return;
+    }
+    viewState.avisoDiez = false;
     const n = aplicarEntregasAutomaticas();
     if(n>0) render();
   }
@@ -4389,7 +4425,7 @@ function saludoNombre(completo){
 const PANELES = [
   {id:'estudiantes',    label:'Estudiantes'},
   {id:'calificaciones', label:'Calificaciones'},
-  {id:'matriz',         label:'Notas por aula'},
+  {id:'matriz',         label:'Notas por aula y estudiante'},
   {id:'tareas',         label:'Registro y alertas de tareas'},
   {id:'boletas',        label:'Boletas y Caracterización'},
   {id:'hojas',          label:'Hojas de tareas'},
@@ -4402,6 +4438,8 @@ function nivelPanel(u, panelId){
   u = u || currentUser;
   if(!u) return 'no';
   if(isAdmin(u)) return 'editar';
+  if(esRecepcion(u)) return 'no';
+  if(esRegAcademico(u)) return panelId==='boletas' ? 'ver' : 'no';
   if(panelId==='reportes' && u.coordinadorDisciplina) return u.soloLectura ? 'ver' : 'editartodo';   // disciplina ve todas las notas de conducta
   if(u.paneles && u.paneles[panelId]){
     const v = u.paneles[panelId];
@@ -4446,7 +4484,7 @@ function tieneAlcanceTotal(u){ return !!(u && (isAdmin(u) || u.alcanceTotal)); }
 function gradosBoleta(u){
   u = u || currentUser;
   if(!u) return [];
-  if(tieneAlcanceTotal(u)) return DB.config.grados.slice();
+  if(tieneAlcanceTotal(u) || esRegAcademico(u)) return DB.config.grados.slice();
   return DB.config.grados.filter(g=>esOrientador(u, g));   // solo su grado de orientación
 }
 
@@ -4767,7 +4805,8 @@ const ESTADOS = {
   tardia:    {nombre:'Entrega tardía', pill:'pill-gold'},
   incompleta:{nombre:'Incompleta', pill:'pill-gold'},
   no:        {nombre:'No entregada', pill:'pill-rojo'},
-  norealizado:{nombre:'No realizado', pill:'pill-rojo'}
+  norealizado:{nombre:'No realizado', pill:'pill-rojo'},
+  realizado: {nombre:'Realizado', pill:'pill-primary'}
 };
 function getNombreRubro(grado, asigId, key, periodo){
   if(periodo){
@@ -4820,6 +4859,46 @@ function setFechaTarea(grado, asigId, actId, periodo, fecha){
     if(!doc.tareas) doc.tareas = {};
     if(fecha) doc.tareas[k] = {fecha:fecha}; else delete doc.tareas[k];
   });
+}
+/* ===== Estado (Realizado / No realizado) de las notas de examen, recuperación y recuperación extraordinaria =====
+   Solo la nota 10 pide elegir el estado; con cualquier otra nota el estado es "Realizado" automático. */
+function compsExamen(){
+  const a = [];
+  rubrosActivos().forEach(r=>{ if(r.conRecuperacion){ a.push(r.key, claveRecuperacion(r.key), claveRecExtra(r.key)); } });
+  return a;
+}
+function estadoNotaExamen(estId, asigId, periodo, comp){
+  const st = getEstado(estId, asigId, periodo, comp);
+  const v = getComp(estId, asigId, periodo, comp);
+  const hay = v!==undefined && v!==null && !isNaN(v);
+  if(st) return {st, auto:false, pend:false, hay};
+  if(hay && Number(v)!==10) return {st:'realizado', auto:true, pend:false, hay};
+  if(hay) return {st:'', auto:false, pend:true, hay};
+  return {st:'', auto:false, pend:false, hay};
+}
+function notasDiezPendientes(){
+  const ctx = window._notasCtx;
+  if(!ctx || !ctx.asigId) return [];
+  const out = [], cs = compsExamen();
+  (window._notasEstIds||[]).forEach(id=>cs.forEach(c=>{ if(estadoNotaExamen(id, ctx.asigId, ctx.periodo, c).pend) out.push({estId:id, comp:c}); }));
+  return out;
+}
+function selectorEstadoExamen(estId, asigId, periodo, comp, grado, puedeEditar){
+  const r = estadoNotaExamen(estId, asigId, periodo, comp);
+  const autoV = comp==='examen' && !r.st && !r.hay && examenAutoVencido(estId, asigId, periodo, grado);
+  if(!puedeEditar){
+    if(r.st==='norealizado' || autoV) return '<span class="pill pill-rojo">No realizado</span>';
+    if(r.st==='realizado') return '<span class="pill '+(r.auto?'pill-muted':'pill-primary')+'">Realizado</span>';
+    return '';
+  }
+  const rojo = r.pend && !!viewState.avisoDiez;
+  const cls = (r.st==='norealizado' || rojo) ? 'estado-no' : 'estado-vacio';
+  const base = 'width:100%;min-width:96px;font-size:11.5px;';
+  const sty = rojo ? ' style="'+base+'border:2px solid #C8102E;background:#fbe6ea;color:#C8102E;font-weight:bold;"' : (r.auto ? ' style="'+base+'color:#5d6b85;"' : ' style="'+base+'"');
+  const opts = r.hay
+    ? '<option value="">Estado…</option><option value="realizado" '+(r.st==='realizado'?'selected':'')+'>Realizado</option><option value="norealizado" '+(r.st==='norealizado'?'selected':'')+'>No realizado</option>'
+    : '<option value="">'+(autoV?'No realizado':'Estado…')+'</option><option value="norealizado" '+(r.st==='norealizado'?'selected':'')+'>No realizado</option>';
+  return `<select class="estado-sel ${cls}"${sty} ${r.auto?'title="Automático: la nota no es 10"':''} onchange="setEstado('${estId}','${asigId}',${periodo},'${comp}',this.value)">${opts}</select>`;
 }
 function getEstado(estId, asigId, periodo, actId){
   return DB.estados[estId+'|'+asigId+'|'+periodo+'|'+actId] || '';
@@ -6706,9 +6785,13 @@ const ASIS_MOTIVOS_A = ['Enfermedad','Asunto familiar','Viaje','Transporte','Sin
 const ASIS_MOTIVOS_J = ['Cita médica','Enfermedad','Asunto familiar','Viaje','Transporte','Permiso de la escuela','Otro'];
 const ASIS_COD = {P:'Presente', T:'Tardía', A:'Ausente sin justificación', J:'Ausente justificado'};
 function asisDatos(){ if(!DB.asistencia) DB.asistencia = {}; const a = DB.asistencia; a.reg = a.reg||{}; a.mot = a.mot||{}; a.libre = a.libre||{}; a.obs = a.obs||{}; a.retiros = a.retiros||{}; a.horarios = a.horarios||{}; return a; }
-function esRegAcademico(u){ return !!(u && u.regAcademico && u.tipo==='docente'); }   // perfil "Registro académico y recepción": ve todo, edita solo Asistencia
+/* Perfil "Recepción": solo ve y edita Asistencia. Perfil "Registro académico": ve Boletas y Asistencia, no edita nada, pero puede descargar.
+   Las cuentas antiguas "Registro académico y recepción" cuyo cargo dice "Recepción" pasan solas a Recepción. */
+function esRecepcion(u){ return !!(u && u.tipo==='docente' && (u.recepcion===true || (u.recepcion===undefined && u.regAcademico && /recepci/i.test(String(u.cargo||'')) && !/acad/i.test(String(u.cargo||''))))); }
+function esRegAcademico(u){ return !!(u && u.regAcademico && u.tipo==='docente' && !esRecepcion(u)); }
+function vistasRestringidas(u){ if(esRecepcion(u)) return ['asistencia']; if(esRegAcademico(u)) return ['asistencia','boletas']; return null; }
 function verSeguimientoTodos(u){ return canManageAcademicData(u) || esRegAcademico(u); }
-function asisPuede(){ return !!currentUser && ((puedeCambiarVista(currentUser) && !propEnVistaDocente(currentUser)) || esRegAcademico(currentUser)); }
+function asisPuede(){ return !!currentUser && ((puedeCambiarVista(currentUser) && !propEnVistaDocente(currentUser)) || esRegAcademico(currentUser) || esRecepcion(currentUser)); }
 function asisSumaDias(iso, n){ const d = new Date(iso+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
 function asisDiaSemana(iso){ return new Date(iso+'T00:00:00Z').getUTCDay(); }   // 0 dom ... 6 sáb
 function asisFechaCorta(iso){
@@ -6791,7 +6874,7 @@ function asisNombre(e){ return apellidosDe(e)+', '+(typeof nombresDe==='function
 /* ===================== CONFIRMACIÓN DE ASISTENCIA =====================
    DB.asistencia.conf  = { 'grado|AAAA-MM-DD': {por, nombre, ts} }  → día cerrado (solo se editan observaciones)
    DB.asistencia.solic = { id: {id, grado, fecha, estId, nuevo, motivo, just, por, nombre, ts, estado:'pend'|'aprob'|'rech', resp:{por,nombre,ts,nota}} }
-   Marcan: orientador del grado, docente de primera hora (según el horario) y titular de Parvularia. Confirma: Registro académico (y Dirección).
+   Marcan: orientador del grado, docente de primera hora (según el horario) y titular de Parvularia. Confirma: el orientador del grado (y Dirección).
    Cambios después de confirmar: solicitud con justificación que aprueba o rechaza Dirección (acceso total). */
 function asisPorDe(g, f){ return (asisDatos().por||{})[g+'|'+f] || null; }
 function asisSelloPor(a, k){ a.por = a.por || {}; if(!a.por[k]) a.por[k] = {id:currentUser.id, nombre:currentUser.nombre, ts:new Date().toISOString()}; }
@@ -6824,7 +6907,7 @@ function asisMezclarCorr(l, n){
 }
 function asisConfDe(g, f){ return (asisDatos().conf||{})[g+'|'+f] || null; }
 function asisConfirmada(g, f){ return !!asisConfDe(g, f); }
-function asisEsAprobador(u){ u = u || currentUser; return !!u && !sesionEstudiante && !esRegAcademico(u) && tieneAlcanceTotal(u) && !propEnVistaDocente(u); }
+function asisEsAprobador(u){ u = u || currentUser; return !!u && !sesionEstudiante && !esRegAcademico(u) && !esRecepcion(u) && tieneAlcanceTotal(u) && !propEnVistaDocente(u); }
 function asisNombresMaestra(txt){ return String(txt||'').split(/[\/,;&+]|\s+y\s+/i).map(x=>x.trim()).filter(Boolean); }
 function asisPrimeraHora(g, f){ const dia = asisHorarioDia(g, f); if(!dia || !dia.length) return ''; const b = dia[0]; return (b.tipo==='clase' ? b.maestra : '') || ''; }
 function asisTitularParv(u, g){ return parvEsDoc(u) && !((u.parv||{}).materias||[]).length && parvGradosPropios(u).indexOf(g)>=0; }
@@ -6840,14 +6923,16 @@ function asisAcceso(){ return !!currentUser && !sesionEstudiante && (asisPuede()
 function asisGradosVisibles(){ return asisPuede() ? (DB.config.grados||[]) : asisGradosDocente(currentUser); }
 function asisPuedeMarcar(g, f){
   if(!currentUser) return false;
+  if(esRegAcademico(currentUser)) return false;   // Registro académico solo consulta
   if(asisEsAprobador()) return true;
+  if(asisDiaCerrado(f)) return false;   // pasó el cierre de asistencia de ese período
   if(asisConfirmada(g, f)) return false;
-  if(esRegAcademico(currentUser)) return true;
+  if(esRecepcion(currentUser)) return true;
   return asisDocenteEn(currentUser, g, f);
 }
-function asisPuedeObs(g, f){ return !!currentUser && (asisPuede() || asisDocenteEn(currentUser, g, f)); }
-function asisPuedeConfirmar(g, f){ return !!currentUser && !asisConfirmada(g, f) && (esRegAcademico(currentUser) || asisEsAprobador()); }
-function asisPuedePedir(g, f){ return !!currentUser && asisConfirmada(g, f) && !asisEsAprobador() && (esRegAcademico(currentUser) || asisDocenteEn(currentUser, g, f)); }
+function asisPuedeObs(g, f){ return !!currentUser && !esRegAcademico(currentUser) && (asisPuede() || asisDocenteEn(currentUser, g, f)); }
+function asisPuedeConfirmar(g, f){ return !!currentUser && !sesionEstudiante && !asisConfirmada(g, f) && (esOrientador(currentUser, g) || asisEsAprobador()); }
+function asisPuedePedir(g, f){ return !!currentUser && !esRegAcademico(currentUser) && asisConfirmada(g, f) && !asisEsAprobador() && (esRecepcion(currentUser) || asisDocenteEn(currentUser, g, f)); }
 function asisAvisoCerrada(g, f){ showToast('Esa asistencia ya está confirmada y cerrada. Para cambiarla, pide aprobación con "Pedir cambio".'); }
 function asisFechaHoraTxt(ts){ try{ const d = new Date(ts); return asisFechaCorta(ts.slice(0,10))+' a las '+d.toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } }
 function asisConfirmar(grado, f){
@@ -6976,12 +7061,12 @@ function asisBannerDia(g, f){
   const c = asisConfDe(g, f), pr = asisPorDe(g, f);
   const cs = asisCorrDe(g, f);
   const quien = (pr ? `<b>${esc(pr.nombre||'')}</b> pasó la lista (${esc(asisFechaHoraTxt(pr.ts))}).` : '') + (cs.length ? ` Corrigió: ${cs.map(x=>`<b>${esc(x.nombre||'')}</b> (${esc(asisFechaHoraTxt(x.ts))})`).join(', ')}.` : '');
-  if(c) return `<div class="card" style="margin:0 0 10px;border-left:4px solid #2A7A5A;background:#E6F5EA"><p style="margin:0;font-size:14px;color:#1C6B3A">🔒 <b>Confirmada</b> por ${esc(c.nombre||'Registro académico')} · ${esc(asisFechaHoraTxt(c.ts))}. ${quien} Está cerrada: solo se pueden editar las observaciones. Para cambiar una marca hay que pedir aprobación.</p></div>`;
-  if(asisDiaTieneLista(g, f)) return `<div class="card" style="margin:0 0 10px;border-left:4px solid #B7791F;background:#FFF6E0"><p style="margin:0;font-size:14px;color:#8A5A00">⏳ Pendiente de confirmar por Registro académico. ${quien}</p></div>`;
+  if(c) return `<div class="card" style="margin:0 0 10px;border-left:4px solid #2A7A5A;background:#E6F5EA"><p style="margin:0;font-size:14px;color:#1C6B3A">🔒 <b>Confirmada</b> por ${esc(c.nombre||'el orientador')} · ${esc(asisFechaHoraTxt(c.ts))}. ${quien} Está cerrada: solo se pueden editar las observaciones. Para cambiar una marca hay que pedir aprobación.</p></div>`;
+  if(asisDiaTieneLista(g, f)) return `<div class="card" style="margin:0 0 10px;border-left:4px solid #B7791F;background:#FFF6E0"><p style="margin:0;font-size:14px;color:#8A5A00">⏳ Pendiente de confirmar por el orientador${(()=>{ const o = (DB.docentes||[]).filter(d=>esOrientador(d, g)).map(d=>d.nombre); return o.length ? ' ('+o.map(esc).join(', ')+')' : ''; })()}. ${quien}</p></div>`;
   return '';
 }
 function asisGuardia(g, f){
-  if(!asisPuedeMarcar(g, f)){ if(asisConfirmada(g, f)) asisAvisoCerrada(g, f); else showToast('No puedes cambiar la asistencia de este grupo.'); return false; }
+  if(!asisPuedeMarcar(g, f)){ if(asisDiaCerrado(f) && !asisEsAprobador()) showToast('🔒 La asistencia de este día ya cerró (el cierre de asistencia de este período fue el '+asisFechaCorta(((DB.config.periodosFechas||[]).filter(x=>x&&x.inicio&&x.inicio<=f).slice(-1)[0]||{}).cierreAsis)+').'); else if(asisConfirmada(g, f)) asisAvisoCerrada(g, f); else showToast('No puedes cambiar la asistencia de este grupo.'); return false; }
   if(asisConfirmada(g, f)) registrar('Asistencia', 'Dirección cambió una marca de una asistencia ya confirmada · '+g+' · '+f);
   return true;
 }
@@ -7228,7 +7313,7 @@ function asisIrA(grado, f){
   setPref('asisTab', 'lista');
 }
 function asisPendientesHtml(){
-  if(![1,2,3,4].some(p=>asisRango(p))) return `<div class="card"><p class="empty">Todavía no hay fechas de períodos. Ponlas en Seguimiento de docentes → Fecha de inicio y final de cada período.</p></div>`;
+  if(![1,2,3,4].some(p=>asisRango(p))) return `<div class="card"><p class="empty">Todavía no hay fechas de períodos. Ponlas en Personalizar → Fechas de los períodos (solo Dirección).</p></div>`;
   const p = asisPeriodoPendSel();
   const tabsP = `<div style="display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap">${[1,2,3,4].map(n=>`<button class="btn btn-sm ${n===p?'btn-primary':''}" ${asisRango(n)?'':'disabled style="opacity:.45"'} onclick="viewState.pendPer=${n}; render();">Período ${n}</button>`).join('')}</div>`;
   const r = asisRango(p);
@@ -7492,7 +7577,7 @@ function renderAsistencia(){
   const grados = asisGradosVisibles();
   const head = `<div class="page-head"><p class="page-eyebrow">Registro</p>
     <h1 class="page-title">Asistencia ${asisPuede()?'<span class="as-lock">🔒 solo Mantenimiento</span>':''}</h1>
-    <p class="page-desc">${asisPuede()?'Se marca por día y se cuenta por semana y por período. Presente, tardía y ausente justificado cuentan como asistencia; solo el ausente sin justificación es inasistencia.':'Pasa la lista de tus grupos. Registro académico la revisa y la confirma; después de confirmada solo puedes editar las observaciones.'}</p></div>`;
+    <p class="page-desc">${asisPuede()?'Se marca por día y se cuenta por semana y por período. Presente, tardía y ausente justificado cuentan como asistencia; solo el ausente sin justificación es inasistencia.':'Pasa la lista de tus grupos. El orientador de cada grado la revisa y la confirma; después de confirmada solo puedes editar las observaciones.'}</p></div>`;
   if(!grados.length) return head + `<div class="card"><p class="empty">Todavía no hay grados creados.</p></div>`;
   const grado = asisGradoSel(), p = asisPeriodoSel();
   const _TABS = asisTabsDisponibles();
@@ -7865,7 +7950,7 @@ const NAV_ITEMS = [
   {id:'hojas', label:'Hojas de tareas'},
   {id:'calificaciones', label:'Calificaciones'},
   {id:'tareas', label:'Registro y alertas de tareas'},
-  {id:'matriz', label:'Notas por aula'},
+  {id:'matriz', label:'Notas por aula y estudiante'},
   {id:'boletas', label:'Boletas y Caracterización'},
   {id:'docentes', label:'Docentes y asignaturas'},
   {id:'seguimiento', label:'Seguimiento de docentes'},
@@ -7883,6 +7968,8 @@ function navOrden(lista){
 }
 function navLabel(n){ return (n.id==='seguimiento' && !verSeguimientoTodos(currentUser)) ? 'Mi seguimiento' : n.label; }
 function navAllowed(id){
+  const vr = vistasRestringidas(currentUser);
+  if(vr) return vr.indexOf(id)>=0 && (id!=='asistencia' || asisAcceso()) && (id!=='boletas' || gradosBoleta(currentUser).length>0);
   if(id==='parvularia') return parvPuede(currentUser);
   if(id==='horarios') return false;   // Horarios se abre desde el Panel principal
   if(parvEsDoc(currentUser) && ['panel','asistencia','reportes','sucesos','mensajes','averias','soporte'].indexOf(id)<0) return false;   // docentes de Parvularia: menú reducido
@@ -8003,10 +8090,10 @@ function sucPuedeCrear(u){ u = u || currentUser; return !!u && !sesionEstudiante
 function sucVisibles(u){
   u = u || currentUser;
   const todos = (DB.sucesos||[]).slice();
-  return (sucVeTodos(u) ? todos : todos.filter(s=>s.docenteId===u.id)).sort((a,b)=>(b.numero||0)-(a.numero||0) || String(b.ts).localeCompare(String(a.ts)));
+  return (sucVeTodos(u) ? todos : todos.filter(s=>s.docenteId===u.id || esOrientador(u, s.grado))).sort((a,b)=>(b.numero||0)-(a.numero||0) || String(b.ts).localeCompare(String(a.ts)));
 }
 function sucBorr(){
-  if(!viewState.sucBorr) viewState.sucBorr = {periodo:condPeriodoActual(), grado:'', asigId:'', ests:[], fecha:new Date().toISOString().slice(0,10), hora:'', lugar:'', tipo:SUC_TIPOS[0], avisos:[], avisosNota:'', desc:''};
+  if(!viewState.sucBorr) viewState.sucBorr = {periodo:condPeriodoActual(), grado:'', asigId:'', ests:[], fecha:new Date().toISOString().slice(0,10), hora:'', lugar:'', tipo:SUC_TIPOS[0], avisos:[], desc:''};
   return viewState.sucBorr;
 }
 function sucSet(campo, valor){
@@ -8053,8 +8140,7 @@ function sucFormulario(){
       <div class="field"><label>Tipo de suceso</label>
         <select onchange="sucSet('tipo', this.value)">${SUC_TIPOS.map(t=>`<option ${b.tipo===t?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
     </div>
-    <div class="field"><label>A quién se avisó</label><div class="rep-opciones">${SUC_AVISOS.map(t=>`<label class="check-chip"><input type="checkbox" ${b.avisos.indexOf(t)>=0?'checked':''} onchange="sucAlternar('avisos','${esc(t)}',this.checked)"> ${esc(t)}</label>`).join('')}</div>
-      <textarea rows="2" style="margin-top:8px;" placeholder="Comentario (opcional): a quién más se avisó, cómo, a qué hora, qué respondió…" oninput="sucSet('avisosNota', this.value)">${esc(b.avisosNota||'')}</textarea></div>
+    <div class="field"><label>A quién se avisó</label><div class="rep-opciones">${SUC_AVISOS.map(t=>`<label class="check-chip"><input type="checkbox" ${b.avisos.indexOf(t)>=0?'checked':''} onchange="sucAlternar('avisos','${esc(t)}',this.checked)"> ${esc(t)}</label>`).join('')}</div></div>
     <div class="field"><label>Descripción del suceso</label>
       <textarea id="suc_desc" rows="7" placeholder="Escribe lo sucedido como prefieras: qué pasó, qué se hizo y el seguimiento. Describe el hecho con precisión y sin juicios de valor." oninput="sucSet('desc', this.value)">${esc(b.desc)}</textarea></div>
     <div class="field"><label>Fotografía (opcional)</label><input type="file" id="suc_imagen" accept="image/*">
@@ -8111,7 +8197,7 @@ function sucDelFormulario(){
   const asig = DB.asignaturas.find(a=>a.id===b.asigId);
   return {id:'previo', numero:0, ts:new Date().toISOString(), periodo:b.periodo, grado:b.grado, asigId:b.asigId, asigNombre:asig?asig.nombre:'',
     estIds:ests.map(e=>e.id), estudiantes:ests.map(e=>apellidosDe(e)+', '+nombresDe(e)), fecha:b.fecha, hora:b.hora, lugar:b.lugar, tipo:b.tipo,
-    avisos:b.avisos.slice(), avisosNota:String(b.avisosNota||'').trim(), descripcion:b.desc.trim(), imagen:null, docente:currentUser.nombre, docenteId:currentUser.id};
+    avisos:b.avisos.slice(), descripcion:b.desc.trim(), imagen:null, docente:currentUser.nombre, docenteId:currentUser.id};
 }
 function sucVistaPrevia(){ const s = sucDelFormulario(); if(!s.grado){ showToast('Elige el aula primero.'); return; } imprimirSucesos([s], 'VISTA PREVIA — Registro de suceso', true); }
 function sucDescargarForm(){ const s = sucDelFormulario(); if(!s.grado){ showToast('Elige el aula primero.'); return; } imprimirSucesos([s], 'REGISTRO DE SUCESO ' + s.grado); }
@@ -8164,14 +8250,39 @@ function sucHistorial(){
       ${(fP||fG||fE||fM||fD||fT)?`<button class="btn" onclick="['sucFP','sucFG','sucFE','sucFM','sucFD','sucFT'].forEach(k=>setPref(k,''))">Quitar filtros</button>`:''}
     </div>
     <p class="card-title">Registros <span class="pill pill-muted">${lista.length} registro(s)</span></p>
-    <div class="table-wrap"><table><thead><tr><th>N°</th><th>Fecha</th><th>Período</th><th>Aula</th><th>Estudiante(s)</th><th>Materia</th><th>Tipo</th><th>Docente</th><th></th></tr></thead><tbody>
-    ${lista.length===0?`<tr><td colspan="9" class="empty">Todavía no hay registros${(fP||fG||fE||fM||fD||fT)?' con esos filtros':''}.</td></tr>`:''}
-    ${lista.slice(0,300).map(s=>{ const n = (s.estudiantes||[]); return `<tr>
+    <div class="table-wrap"><table><thead><tr><th>N°</th><th>Fecha</th><th>Período</th><th>Aula</th><th>Estudiante(s)</th><th>Materia</th><th>Tipo</th><th>Docente</th><th style="width:75px;">Visto por</th><th style="width:80px;">Seguim.</th><th></th></tr></thead><tbody>
+    ${lista.length===0?`<tr><td colspan="11" class="empty">Todavía no hay registros${(fP||fG||fE||fM||fD||fT)?' con esos filtros':''}.</td></tr>`:''}
+    ${lista.slice(0,300).map(s=>{ const n = (s.estudiantes||[]); const vistas = s.vistas||[], segs = s.seguimientos||[]; const abierto = viewState.sucAbierto===s.id;
+      return `<tr>
       <td class="mono">${String(s.numero||'').padStart(3,'0')}</td><td class="mono">${esc(String(s.fecha||s.ts).slice(0,10).split('-').reverse().join('/'))}</td>
       <td>${esc(ROM[s.periodo]||'')}</td><td>${esc(s.grado)}</td><td>${esc(n[0]||'')}${n.length>1?' +'+(n.length-1):''}</td><td>${esc(s.asigNombre||'—')}</td>
       <td><span class="pill" style="background:#EFE9F8;color:#4B3380;">${esc(s.tipo)}</span></td><td>${esc(s.docente)}</td>
-      <td style="white-space:nowrap;"><button class="icon-btn" onclick="sucVer('${esc(s.id)}', true)">Ver</button> <button class="icon-btn" onclick="sucVer('${esc(s.id)}', false)">PDF</button></td></tr>`; }).join('')}
+      <td><span class="pill ${vistas.length?'pill-blue':'pill-muted'}" title="${esc(vistas.map(v=>v.nombre).join(', ')||'Nadie lo ha abierto')}">${vistas.length}</span></td>
+      <td><span class="pill ${segs.length?'pill-primary':'pill-muted'}">${segs.length}${s.cierre?' 🔒':''}</span></td>
+      <td style="white-space:nowrap;"><button class="icon-btn" onclick="sucAlternarDetalle('${esc(s.id)}')">${abierto?'Cerrar':'Detalle'}</button> <button class="icon-btn" onclick="sucVer('${esc(s.id)}', true)">Ver</button> <button class="icon-btn" onclick="sucVer('${esc(s.id)}', false)">PDF</button></td></tr>
+      ${abierto?`<tr><td colspan="11" style="background:var(--panel-2);"><div class="grid grid-2" style="gap:18px;">
+        <div>${segBloqueHtml('suceso', s, segPuedeComentarSuc(s))}</div>
+        <div><p class="card-title" style="margin-bottom:8px;">Visualizado por</p>
+          ${vistas.length===0?'<p class="empty" style="padding:4px 0;">Nadie ha abierto este registro.</p>':''}
+          ${vistas.map(v=>`<div class="assign-list-item"><span>${esc(v.nombre)}</span><span class="nota-chica">${esc(fechaLegible(v.ts))}${v.veces>1?' · '+v.veces+' veces':''}</span></div>`).join('')}
+        </div></div></td></tr>`:''}`; }).join('')}
     </tbody></table></div></div>`;
+}
+function sucRegistrarVista(id){
+  if(!currentUser || sesionEstudiante) return;
+  commit(doc=>{
+    const r = (doc.sucesos||[]).find(x=>x.id===id);
+    if(!r) return;
+    r.vistas = r.vistas || [];
+    const ya = r.vistas.find(v=>v.userId===currentUser.id);
+    if(ya){ ya.ts = new Date().toISOString(); ya.veces = (ya.veces||1) + 1; }
+    else r.vistas.push({userId:currentUser.id, nombre:currentUser.nombre, ts:new Date().toISOString(), veces:1});
+  });
+}
+function sucAlternarDetalle(id){
+  viewState.sucAbierto = (viewState.sucAbierto===id) ? null : id;
+  if(viewState.sucAbierto) sucRegistrarVista(id);
+  render();
 }
 function sucVer(id, soloVer){
   const s = (DB.sucesos||[]).find(x=>x.id===id);
@@ -8197,7 +8308,6 @@ function hojaSucesoHtml(s, aj, q){
       <p class="dato"><b>Tipo de suceso:</b> <span class="lin medio">${q(s.tipo||'')}</span></p>
       <p class="titm">Se avisó a</p>
       <div class="opcs">${SUC_AVISOS.map(t=>op(t, (s.avisos||[]).indexOf(t)>=0)).join('')}</div>
-      ${s.avisosNota?`<p class="dato" style="margin-top:4px;"><b>Comentario:</b> ${q(s.avisosNota).replace(/\n/g,'<br>')}</p>`:''}
       <div class="cajaredonda" style="flex:1 1 auto;"><p class="titm">Descripción del suceso</p>${lineasRep(s.descripcion||'', 15, q)}
         ${s.imagen?`<div style="text-align:center;margin-top:8px;"><img src="${s.imagen}" style="max-width:100%;max-height:60mm;"></div>`:''}</div>
       <p class="titm">Firmas</p>
@@ -8220,6 +8330,7 @@ function imprimirSucesos(lista, titulo, soloVer){
 }
 
 function renderViewInterno(){
+  { const vr = !sesionEstudiante ? vistasRestringidas(currentUser) : null; if(vr && vr.indexOf(currentView)<0) currentView = vr[0]; }
   switch(currentView){
     case 'panel': return renderPanel();
     case 'parvularia': return renderParvularia();
@@ -9473,7 +9584,7 @@ function renderReportesDisc(){
               <td style="font-size:12.5px; white-space:pre-wrap;">${esc(descTexto)}${hayMas?` <a href="#" class="ver-mas" onclick="toggleDescripcion('${r.id}'); return false;">${descExpandida?'Ver menos':'Ver más'}</a>`:''}</td>
               <td style="font-size:12px;">${esc(r.docente)}</td>
               <td><span class="pill ${vistas.length?'pill-blue':'pill-muted'}" title="${esc(vistas.map(v=>v.nombre).join(', ')||'Nadie lo ha abierto')}">${vistas.length}</span></td>
-              <td><span class="pill ${segs.length?'pill-primary':'pill-muted'}">${segs.length}</span></td>
+              <td><span class="pill ${segs.length?'pill-primary':'pill-muted'}">${segs.length}${r.cierre?' 🔒':''}</span></td>
               <td class="hj-acciones">
                 ${tieneAcceso ? `
                 <button class="icon-btn" onclick="alternarDetalleReporte('${r.id}')">${abierto?'Cerrar':'Detalle'}</button>
@@ -9486,16 +9597,7 @@ function renderReportesDisc(){
             ${(abierto && tieneAcceso)?`<tr><td colspan="10" style="background:var(--panel-2);">
               <div class="grid grid-2" style="gap:18px;">
                 <div>
-                  <p class="card-title" style="margin-bottom:8px;">Seguimiento</p>
-                  ${segs.length===0?'<p class="empty" style="padding:4px 0;">Sin seguimientos todavía.</p>':''}
-                  ${segs.map(sg=>`<div class="assign-list-item" style="display:block;">
-                    <div style="font-size:12.5px;">${esc(sg.texto)}</div>
-                    <div class="nota-chica" style="margin:3px 0 0;">${esc(sg.nombre)} · ${esc(fechaLegible(sg.ts))}</div>
-                  </div>`).join('')}
-                  ${(puedeEditar || (esOrientador(currentUser, r.grado) && !currentUser.soloLectura))?`<div class="field" style="margin-top:8px;">
-                    <textarea id="seg_${r.id}" rows="2" placeholder="Escribe el seguimiento…"></textarea>
-                    <div class="btn-row"><button class="btn btn-sm btn-primary" onclick="agregarSeguimiento('${r.id}')">Agregar seguimiento</button></div>
-                  </div>`:''}
+                  ${segBloqueHtml('reporte', r, (puedeEditar || (esOrientador(currentUser, r.grado) && !currentUser.soloLectura)))}
                 </div>
                 <div>
                   <p class="card-title" style="margin-bottom:8px;">Visualizado por</p>
@@ -9842,6 +9944,99 @@ function repararCorrelativosDuplicados(doc){
   doc.config.correlativoReportes = maxNum;
 }
 function correlativoTexto(n){ return 'N° ' + String(n).padStart(3,'0'); }
+/* ===== Seguimiento de reportes disciplinarios (F1, F2, F3, CV) y registros de suceso (RS): comentarios, quién lo vio y cierre ===== */
+function segItem(doc, tipo, id){ return ((tipo==='suceso' ? doc.sucesos : doc.reportes)||[]).find(x=>x.id===id); }
+function segEtiqueta(tipo){ return tipo==='suceso' ? 'Registro de sucesos' : 'Reporte disciplinario'; }
+function segRolDe(tipo, it, u){
+  if(it.docenteId===u.id) return 'quien lo levantó';
+  if(esOrientador(u, it.grado)) return 'orientador(a)';
+  if(tipo==='reporte' && u.coordinadorDisciplina) return 'coordinación de disciplina';
+  return 'acceso total';
+}
+function segPuedeCerrar(tipo, it, u){
+  u = u || currentUser;
+  if(!u || sesionEstudiante || u.soloLectura || !it) return false;
+  if(tieneAlcanceTotal(u)) return true;
+  if(it.docenteId===u.id) return true;
+  if(esOrientador(u, it.grado)) return true;
+  return tipo==='reporte' && !!u.coordinadorDisciplina;
+}
+function segPuedeReabrir(u){ u = u || currentUser; return !!u && !sesionEstudiante && !u.soloLectura && tieneAlcanceTotal(u); }
+function segPuedeComentarSuc(it, u){
+  u = u || currentUser;
+  return !!u && !sesionEstudiante && !u.soloLectura && !!it && (sucVeTodos(u) || it.docenteId===u.id || esOrientador(u, it.grado));
+}
+function segBloqueHtml(tipo, it, puedeComentar){
+  const segs = it.seguimientos || [], cerrado = !!it.cierre, id = it.id;
+  let h = `<p class="card-title" style="margin-bottom:8px;">Seguimiento${cerrado?' <span class="pill" style="background:#fbe6ea;color:#C8102E;">🔒 Cerrado</span>':''}</p>`;
+  if(!segs.length) h += '<p class="empty" style="padding:4px 0;">Sin seguimientos todavía.</p>';
+  h += segs.map(sg=>`<div class="assign-list-item" style="display:block;">
+      <div style="font-size:12.5px;">${esc(sg.texto)}</div>
+      <div class="nota-chica" style="margin:3px 0 0;">${esc(sg.nombre)} · ${esc(fechaLegible(sg.ts))}</div>
+    </div>`).join('');
+  if(cerrado){
+    const c = it.cierre;
+    h += `<div style="margin-top:10px;padding:10px 12px;border-left:4px solid #C8102E;background:#fff;border-radius:6px;font-size:13px;color:#14284B;"><b>Seguimiento cerrado</b> por ${esc(c.nombre||'')}${c.rol?' ('+esc(c.rol)+')':''}<br><span class="nota-chica">${esc(fechaLegible(c.ts))}</span></div>`;
+    if(segPuedeReabrir()) h += `<div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm" onclick="segReabrir('${tipo}','${esc(id)}')">Volver a abrir el seguimiento</button></div>`;
+  }else{
+    const puedeCerrar = segPuedeCerrar(tipo, it);
+    if(puedeComentar || puedeCerrar){
+      h += `<div class="field" style="margin-top:8px;">${puedeComentar?`<textarea id="seg_${esc(id)}" rows="2" placeholder="Escribe el seguimiento…"></textarea>`:''}
+        <div class="btn-row">${puedeComentar?`<button class="btn btn-sm btn-primary" onclick="segAgregar('${tipo}','${esc(id)}')">Agregar seguimiento</button>`:''}${puedeCerrar?`<button class="btn btn-sm" style="border-color:#C8102E;color:#C8102E;" onclick="segCerrar('${tipo}','${esc(id)}')">🔒 Cerrar seguimiento</button>`:''}</div></div>`;
+    }
+  }
+  const re = it.reaperturas || [];
+  if(re.length) h += `<p class="nota-chica" style="margin-top:8px;">${re.map(x=>'Reabierto por '+esc(x.nombre)+' · '+esc(fechaLegible(x.ts))).join('<br>')}</p>`;
+  return h;
+}
+function segAgregar(tipo, id){
+  const it = ((tipo==='suceso' ? DB.sucesos : DB.reportes)||[]).find(x=>x.id===id);
+  const autorizado = tipo==='suceso'
+    ? segPuedeComentarSuc(it)
+    : !!it && (puedeEditarPanel(currentUser, 'reportes') || esOrientador(currentUser, it.grado) || it.docenteId===currentUser.id) && !currentUser.soloLectura;
+  if(!autorizado){ showToast('No tienes permiso para comentar esto.'); return; }
+  if(it.cierre){ showToast('El seguimiento está cerrado.'); render(); return; }
+  const campo = document.getElementById('seg_' + id);
+  const txt = campo ? campo.value.trim() : '';
+  if(!txt){ showToast('Escribe el seguimiento.'); return; }
+  commit(doc=>{
+    const r = segItem(doc, tipo, id);
+    if(!r || r.cierre) return;
+    r.seguimientos = r.seguimientos || [];
+    r.seguimientos.push({ts:new Date().toISOString(), userId:currentUser.id, nombre:currentUser.nombre, texto:txt});
+  });
+  registrar(segEtiqueta(tipo), 'Agregó seguimiento' + (tipo==='suceso' ? ' a un registro de suceso' : ' a un reporte'));
+  showToast('Seguimiento agregado.');
+  render();
+}
+function segCerrar(tipo, id){
+  const it = ((tipo==='suceso' ? DB.sucesos : DB.reportes)||[]).find(x=>x.id===id);
+  if(!it || !segPuedeCerrar(tipo, it)){ showToast('No tienes permiso para cerrar este seguimiento.'); return; }
+  if(it.cierre){ render(); return; }
+  if(!confirm('¿Cerrar el seguimiento? Después solo una persona con acceso total puede volver a abrirlo.')) return;
+  const cierre = {userId:currentUser.id, nombre:currentUser.nombre, rol:segRolDe(tipo, it, currentUser), ts:new Date().toISOString()};
+  commit(doc=>{
+    const r = segItem(doc, tipo, id);
+    if(!r || r.cierre) return;
+    r.cierre = cierre;
+  });
+  registrar(segEtiqueta(tipo), 'Cerró el seguimiento de ' + (tipo==='suceso' ? 'un registro de suceso' : 'un reporte'));
+  showToast('Seguimiento cerrado.');
+  render();
+}
+function segReabrir(tipo, id){
+  if(!segPuedeReabrir()){ showToast('Solo una persona con acceso total puede volver a abrir el seguimiento.'); return; }
+  const ts = new Date().toISOString();
+  commit(doc=>{
+    const r = segItem(doc, tipo, id);
+    if(!r || !r.cierre) return;
+    r.reaperturas = (r.reaperturas || []).concat([{userId:currentUser.id, nombre:currentUser.nombre, ts, cerroPor:r.cierre.nombre, cerroTs:r.cierre.ts}]);
+    delete r.cierre;
+  });
+  registrar(segEtiqueta(tipo), 'Volvió a abrir el seguimiento de ' + (tipo==='suceso' ? 'un registro de suceso' : 'un reporte'));
+  showToast('Seguimiento abierto de nuevo.');
+  render();
+}
 /* Deja constancia de quién abrió el reporte */
 function registrarVista(id){
   if(!currentUser || sesionEstudiante) return;   // los estudiantes solo tienen su propia base parcial: nunca escriben sobre ella
@@ -9854,7 +10049,8 @@ function registrarVista(id){
     else r.vistas.push({userId:currentUser.id, nombre:currentUser.nombre, ts:new Date().toISOString(), veces:1});
   });
 }
-function agregarSeguimiento(id){
+function agregarSeguimiento(id){ return segAgregar('reporte', id); }
+function agregarSeguimiento_viejo(id){
   // Puede comentar quien tenga permiso de editar el panel de Reportes,
   // o quien sea orientador del grado de ESE reporte en particular
   // (aunque no tenga permiso para crear/eliminar reportes en general).
@@ -10691,7 +10887,25 @@ function estilosReporteCSS(){
   '.ln2{ display:block; border-top:1px solid #000; margin-bottom:3px; }' +
   '.firmas2 p{ margin:0; font-size:10pt; }' +
   '.firmas2 .nom{ font-size:7.5pt; }' +
-  '.cajaredonda{ border:1px solid #000; border-radius:18px; padding:8px 14px; margin-bottom:10px; }';
+  '.cajaredonda{ border:1px solid #000; border-radius:18px; padding:8px 14px; margin-bottom:10px; }' +
+  '*{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }' +
+  '.cabbox{ border:none !important; border-top:8px solid transparent !important; border-bottom:3px solid #C8102E !important; border-radius:0 !important; padding:8px 0 10px !important; margin-bottom:12px !important; background:linear-gradient(90deg,#14284B 82%,#C8102E 82%) top left/100% 8px no-repeat; background-origin:border-box; }' +
+  '.logo{ width:58px !important; height:58px !important; }' +
+  '.reinc{ font-size:11pt; color:#14284B; }' +
+  '.cod{ background:#C8102E; color:#fff; border-radius:6px; padding:3px 14px; font-size:14pt; letter-spacing:1px; margin-left:18px !important; }' +
+  '.lin{ border-bottom:1.5px solid #14284B !important; } .dato b{ color:#14284B; }' +
+  '.tit{ background:#14284B; color:#fff; text-decoration:none !important; padding:4px 3px; border-radius:3px; letter-spacing:.4px; }' +
+  '.titm{ background:#14284B; color:#fff !important; font-style:normal !important; font-weight:bold; text-align:left !important; padding:4px 12px; border-radius:14px; display:inline-block; font-size:10pt !important; margin:10px 0 6px !important; }' +
+  '.titm:before{ content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:#C8102E; margin-right:7px; }' +
+  '.marco{ border:2px solid #14284B !important; border-radius:12px !important; }' +
+  '.cajaredonda, .cajadesc{ border:1.5px solid #14284B !important; }' +
+  '.lista td, .fechatab th, .fechatab td, .acuerdos th, .acuerdos td.alto, .firmas5 th, .firmas5 td.alto2{ border:1px solid #14284B !important; }' +
+  '.fechatab th, .acuerdos th, .firmas5 th{ background:#14284B; color:#fff; }' +
+  '.rad{ border:1.5px solid #14284B !important; } .rad.on{ background:#C8102E !important; border-color:#C8102E !important; }' +
+  '.rayado{ background-image:linear-gradient(to bottom, transparent 21px, #9AA7C0 21px, #9AA7C0 22px) !important; }' +
+  '.acu .etiq{ border:none !important; background:#C8102E; color:#fff; border-radius:4px; font-weight:bold; }' +
+  '.ln2{ border-top:2px solid #14284B !important; }' +
+  '.firmas2 p{ color:#14284B; font-weight:bold; } .firmas2 .nom{ color:#000; font-weight:normal; }';
 }
 function imprimirReportes(lista, titulo, soloVer){
   const aj = DB.ajustes || {};
@@ -12953,6 +13167,33 @@ function mensajesNuevos(){
       if(!ok[key] && !miVista && (Date.now()-Date.parse(r.ts||0))<treinta) out.push({key, rid:r.id, ts:r.ts, icono:'📝', titulo:'Nuevo reporte', resto:' en su grado de orientación ('+r.grado+')', sub:(r.nivel?String(r.nivel).charAt(0).toUpperCase()+String(r.nivel).slice(1)+' · ':'')+(r.estudiante||'')});
     }
   });
+  /* cierres de seguimiento de los reportes que levantó */
+  (DB.reportes||[]).forEach(r=>{
+    if(r.docenteId===u.id && r.cierre && r.cierre.userId!==u.id){
+      const key = 'x|'+r.id+'|'+r.cierre.ts;
+      if(!ok[key] && (Date.now()-Date.parse(r.cierre.ts||0))<treinta) out.push({key, rid:r.id, ts:r.cierre.ts, icono:'🔒', titulo:'Seguimiento cerrado', resto:' en un reporte que usted levantó', sub:'Reporte de '+(r.estudiante||'un estudiante')+' · '+(r.cierre.nombre||'')});
+    }
+  });
+  /* registros de suceso (RS): comentarios, cierres y registros nuevos del grado de orientación */
+  (DB.sucesos||[]).forEach(r=>{
+    const miVista = (r.vistas||[]).find(v=>v.userId===u.id);
+    const nom = (r.estudiantes||[])[0] || 'un estudiante';
+    if(r.docenteId===u.id){
+      const segs = (r.seguimientos||[]).filter(sg=>sg.userId!==u.id);
+      const sg = segs[segs.length-1];
+      if(sg){
+        const key = 'sc|'+r.id+'|'+sg.ts;
+        if(!ok[key] && !(miVista && String(miVista.ts)>=String(sg.ts))) out.push({key, tipo:'suceso', rid:r.id, ts:sg.ts, icono:'💬', titulo:'Nuevo comentario', resto:' en un registro de suceso que usted levantó', sub:'Registro de '+nom+' · '+(sg.nombre||'')});
+      }
+      if(r.cierre && r.cierre.userId!==u.id){
+        const key = 'sx|'+r.id+'|'+r.cierre.ts;
+        if(!ok[key] && (Date.now()-Date.parse(r.cierre.ts||0))<treinta) out.push({key, tipo:'suceso', rid:r.id, ts:r.cierre.ts, icono:'🔒', titulo:'Seguimiento cerrado', resto:' en un registro de suceso que usted levantó', sub:'Registro de '+nom+' · '+(r.cierre.nombre||'')});
+      }
+    }else if(esOrientador(u, r.grado)){
+      const key = 'sr|'+r.id;
+      if(!ok[key] && !miVista && (Date.now()-Date.parse(r.ts||0))<treinta) out.push({key, tipo:'suceso', rid:r.id, ts:r.ts, icono:'📝', titulo:'Nuevo registro de suceso', resto:' en su grado de orientación ('+r.grado+')', sub:(r.tipo?r.tipo+' · ':'')+nom});
+    }
+  });
   asisSolicLista().forEach(x=>{
     if(x.por!==u.id || x.estado==='pend' || !x.resp) return;
     const key = 's|'+x.id; if(ok[key]) return;
@@ -12986,11 +13227,22 @@ function mensajeVer(key, rid){
   render();
   try{ window.scrollTo(0,0); const m = document.querySelector('.main, #main, main'); if(m) m.scrollTop = 0; }catch(e){}
 }
+function mensajeVerSuc(key, rid){
+  mensajeEnterado(key, true);
+  goTo('sucesos');
+  const P = (k,v)=>{ PREFS[k] = v; };
+  P('sucVista','historial'); ['sucFP','sucFG','sucFE','sucFM','sucFD','sucFT'].forEach(k=>P(k,''));
+  try{ window.localStorage.setItem('prefs_ui', JSON.stringify(PREFS)); }catch(e){}
+  viewState.sucAbierto = rid;
+  try{ sucRegistrarVista(rid); }catch(e){}
+  render();
+  try{ window.scrollTo(0,0); const m = document.querySelector('.main, #main, main'); if(m) m.scrollTop = 0; }catch(e){}
+}
 function renderMensajesNuevos(){
   const ms = mensajesNuevos();
   if(!ms.length) return '';
   return `<div class="pn-sec">Mensajes nuevos</div>${ms.map(m=>`<div class="pn-msg"><div style="flex:1;min-width:0">${m.icono} <b>${esc(m.titulo)}</b>${esc(m.resto)}<span class="pn-sub">${esc(m.sub)}</span></div>
-    <button class="btn btn-sm" onclick="mensajeEnterado('${esc(m.key)}')">✓ ${m.tipo==='asis' ? 'Aceptar' : textoEnterado(currentUser)}</button>${m.tipo==='asis' ? '' : `<button class="btn btn-sm btn-primary" onclick="mensajeVer('${esc(m.key)}','${esc(m.rid)}')">Ver reporte</button>`}</div>`).join('')}`;
+    <button class="btn btn-sm" onclick="mensajeEnterado('${esc(m.key)}')">✓ ${m.tipo==='asis' ? 'Aceptar' : textoEnterado(currentUser)}</button>${m.tipo==='asis' ? '' : (m.tipo==='suceso' ? `<button class="btn btn-sm btn-primary" onclick="mensajeVerSuc('${esc(m.key)}','${esc(m.rid)}')">Ver registro</button>` : `<button class="btn btn-sm btn-primary" onclick="mensajeVer('${esc(m.key)}','${esc(m.rid)}')">Ver reporte</button>`)}</div>`).join('')}`;
 }
 /* ---- Cierre de período: a quién se le dejan abiertas las notas ---- */
 function renderCierreRecCard(){
@@ -13092,7 +13344,7 @@ function cierreGuardar(){
   render();
 }
 /* ---- Horarios: elegir grado o docente ---- */
-function horEsDocente(t){ const c = String((t&&t.cargo)||'').trim().toLowerCase(); return !!t && t.tipo==='docente' && !t.regAcademico && (c===''||c==='docente'); }
+function horEsDocente(t){ const c = String((t&&t.cargo)||'').trim().toLowerCase(); return !!t && t.tipo==='docente' && !t.regAcademico && !t.recepcion && (c===''||c==='docente'); }
 function renderHorariosCard(){
   const gs = (DB.config&&DB.config.grados)||[];
   const adm = isAdmin(currentUser);
@@ -14177,10 +14429,10 @@ function generarUsuarioDocente(nombreCompleto_, exceptoId){
   return base+i;
 }
 /* Perfil "Registro académico y recepción": el usuario es registroacademico.<nombre> (ej.: registroacademico.brenda) y cada persona tiene su contraseña */
-function usuarioRegAcademico(nombreCompleto_, exceptoId){
+function usuarioRegAcademico(nombreCompleto_, exceptoId, prefijo){
   const pila = String(nombreCompleto_||'').trim().split(/\s+/).filter(Boolean)
     .filter(p=>TRATAMIENTOS.indexOf(p.toLowerCase().replace(/\.$/,''))<0).map(normalizarUsuario).filter(Boolean)[0] || 'persona';
-  const base = 'registroacademico.' + pila;
+  const base = (prefijo || 'registroacademico') + '.' + pila;
   let c = base, i = 2;
   while(usuarioDocenteExiste(c, exceptoId)){ c = base + i; i++; }
   return c;
@@ -14708,7 +14960,8 @@ function guardarFechasPeriodos(){
   const fechas = [1,2,3,4].map(p=>{
     const el = document.getElementById('per_inicio_' + p);
     const ef = document.getElementById('per_fin_' + p);
-    return {inicio: el ? el.value : '', fin: ef ? ef.value : ''};
+    const ea = document.getElementById('per_cas_' + p);
+    return {inicio: el ? el.value : '', fin: ef ? ef.value : '', cierreAsis: ea ? ea.value : ''};
   });
   const primera = pendientes.length === 0;
   commit(doc=>{
@@ -14820,10 +15073,17 @@ function renderFechasPeriodosCard(){
     </div>
     <div class="grid grid-4" style="margin-top:10px;">
       ${[1,2,3,4].map(p=>`
-        <div class="field"><label>Período ${p} · finaliza</label>
+        <div class="field"><label>Período ${p} · finaliza (cierre de notas)</label>
           <input type="date" id="per_fin_${p}" value="${esc((fechas[p-1]&&fechas[p-1].fin)||'')}" onchange="guardarFechasPeriodos()"></div>
       `).join('')}
     </div>
+    <div class="grid grid-4" style="margin-top:10px;">
+      ${[1,2,3,4].map(p=>`
+        <div class="field"><label>Período ${p} · cierre de asistencia (estudiantes)</label>
+          <input type="date" id="per_cas_${p}" value="${esc((fechas[p-1]&&fechas[p-1].cierreAsis)||'')}" onchange="guardarFechasPeriodos()"></div>
+      `).join('')}
+    </div>
+<p class="nota-chica" style="margin-top:8px;">Finaliza: cuando el período termina, los docentes ya no pueden registrar notas. Cierre de asistencia: es el último día cuya asistencia se puede pasar o editar. Por ejemplo, si pones el 15 de diciembre, el 16 ya no se puede pasar asistencia, pero la del 14 sí se puede pasar o cambiar. Si la dejas vacía, la asistencia cierra cuando finaliza el período. Estas fechas también las usa la Caracterización para contar los reportes de cada período.</p>
   </div>`;
 }
 /* Período que se revisa por defecto: el último que ya empezó según las fechas de Dirección */
@@ -14851,7 +15111,7 @@ function renderSeguimientoDocentes(){
     <h1 class="page-title">${soloMio?'Mi seguimiento':'Seguimiento de docentes'}</h1>
     <p class="page-desc">De lo que ya debería estar cargado, quién tiene su Hoja de tareas llena y quién ya puso las notas. Se revisa un período a la vez: elige el período abajo. Hoja de tareas: Pendiente si todavía aparece lo genérico, Pendiente de fecha si ya la subió pero faltan fechas, y Al día si está completa. En Calificaciones, el Detalle dice qué falta calificar.</p>
   </div>
-  ${soloMio ? '' : (esMovil() ? `<details style="margin-bottom:12px;"><summary class="btn btn-sm" style="display:inline-block;">📅 Fechas de los períodos</summary>${renderFechasPeriodosCard()}</details>` : renderFechasPeriodosCard())}
+
   <div class="period-tabs">
     ${[1,2,3,4].map(p=>`<div class="period-tab ${periodoSeg===p?'active':''}" onclick="setPref('segPer', ${p})">Período ${p}</div>`).join('')}
   </div>
@@ -15219,10 +15479,11 @@ function renderTeacherModal(){
           <label class="check-chip"><input type="checkbox" id="t_alcance" ${t.alcanceTotal?'checked':''}> Ve todas las aulas y materias</label>
           <label class="check-chip"><input type="checkbox" id="t_coord_disciplina" ${t.coordinadorDisciplina?'checked':''}> Coordinador(a) de disciplina</label>
           <label class="check-chip"><input type="checkbox" id="t_coord_ing" ${t.coordIngles?'checked':''}> Coordinador(a) de Inglés (ve y edita Inglés en todas las aulas; no tiene acceso total)</label>
-          <label class="check-chip"><input type="checkbox" id="t_regacad" ${t.regAcademico?'checked':''}> Registro académico y recepción (ve todo; solo edita Asistencia)</label>
-          <span class="nota-chica" style="flex-basis:100%;">Con esta casilla el usuario será <b>registroacademico.</b> más el nombre (ej.: registroacademico.brenda). Cada persona tiene su propia cuenta y contraseña.</span>
+          <label class="check-chip"><input type="checkbox" id="t_regacad" ${esRegAcademico(t)?'checked':''} onchange="if(this.checked){ const o = document.getElementById('t_recep'); if(o) o.checked = false; }"> Registro académico (ve Boletas y Asistencia; no edita, pero puede descargar)</label>
+          <label class="check-chip"><input type="checkbox" id="t_recep" ${esRecepcion(t)?'checked':''} onchange="if(this.checked){ const o = document.getElementById('t_regacad'); if(o) o.checked = false; }"> Recepción (solo ve y edita Asistencia)</label>
+          <span class="nota-chica" style="flex-basis:100%;">Con una de estas casillas el usuario será <b>registroacademico.</b> o <b>recepcion.</b> más el nombre (ej.: recepcion.karen). Cada persona tiene su propia cuenta y contraseña.</span>
         </div>
-        <p class="nota-chica">Para un puesto como Recepción, marca las dos primeras: verá todo el centro escolar sin poder modificar nada. "Coordinador(a) de disciplina" le da acceso total a Reportes disciplinarios — todas sus pestañas (Historial completo, Resumen, Reuniones, Eliminados), sin importar los "Paneles de acceso" que tenga abajo.</p>
+        <p class="nota-chica">Para Recepción y Registro académico usa sus casillas de arriba (no necesitas marcar las demás). "Coordinador(a) de disciplina" le da acceso total a Reportes disciplinarios — todas sus pestañas (Historial completo, Resumen, Reuniones, Eliminados), sin importar los "Paneles de acceso" que tenga abajo.</p>
       </div>
       <div class="field">
         <label>Paneles a los que tendrá acceso</label>
@@ -15364,14 +15625,16 @@ async function saveTeacher(esAdmin){
   const chkLectura = leerEl('t_lectura');
   const chkAlcance = leerEl('t_alcance');
   const chkCoordDisciplina = leerEl('t_coord_disciplina');
-  const _chkRA = leerEl('t_regacad');
-  const _ra = _chkRA ? !!_chkRA.checked : false;
+  const _chkRA = leerEl('t_regacad'), _chkRC = leerEl('t_recep');
+  const _recep = _chkRC ? !!_chkRC.checked : false;
+  const _ra = (_chkRA ? !!_chkRA.checked : false) || _recep;
   const soloLectura = _ra || (chkLectura ? !!chkLectura.checked : false);
   const alcanceTotal = _ra || (chkAlcance ? !!chkAlcance.checked : false);
   const coordDisciplina = chkCoordDisciplina ? !!chkCoordDisciplina.checked : false;
   const _chkCI = leerEl('t_coord_ing'); const coordIng = _chkCI ? !!_chkCI.checked : false;
   const chkRegAc = leerEl('t_regacad');
-  const regAcademico = chkRegAc ? !!chkRegAc.checked : false;
+  const recepcion = _recep;
+  const regAcademico = !recepcion && (chkRegAc ? !!chkRegAc.checked : false);
   const paneles = {};
   PANELES.forEach(p=>{
     const sel = leerEl('t_pan_'+p.id);
@@ -15399,7 +15662,9 @@ async function saveTeacher(esAdmin){
           if(alcanceTotal) t.alcanceTotal = true; else delete t.alcanceTotal;
           if(coordDisciplina) t.coordinadorDisciplina = true; else delete t.coordinadorDisciplina;
           if(coordIng) t.coordIngles = true; else delete t.coordIngles;
-          if(regAcademico){ t.regAcademico = true; if(!t.cargo) t.cargo = 'Registro académico y recepción'; if(String(t.usuario||'').indexOf('registroacademico.')!==0) t.usuario = usuarioRegAcademico(nombre, t.id); } else delete t.regAcademico;
+          if(regAcademico){ t.regAcademico = true; t.recepcion = false; if(!t.cargo) t.cargo = 'Registro académico'; if(String(t.usuario||'').indexOf('registroacademico.')!==0) t.usuario = usuarioRegAcademico(nombre, t.id); }
+          else if(recepcion){ t.recepcion = true; delete t.regAcademico; if(!t.cargo) t.cargo = 'Recepción'; if(String(t.usuario||'').indexOf('recepcion.')!==0) t.usuario = usuarioRegAcademico(nombre, t.id, 'recepcion'); }
+          else { delete t.regAcademico; delete t.recepcion; }
           if(Object.keys(paneles).length) t.paneles = paneles;
         }
       }
@@ -15407,12 +15672,13 @@ async function saveTeacher(esAdmin){
   }else{
     const nuevo = {id:uid('t'), nombre, tipo:'docente', dominio:null, asignaciones:[], orientaciones:orientaciones,
       cargo: cargo, paneles: Object.keys(paneles).length ? paneles : undefined};
-    nuevo.usuario = regAcademico ? usuarioRegAcademico(nombre, nuevo.id) : generarUsuarioDocente(nombre, nuevo.id);
+    nuevo.usuario = regAcademico ? usuarioRegAcademico(nombre, nuevo.id) : (recepcion ? usuarioRegAcademico(nombre, nuevo.id, 'recepcion') : generarUsuarioDocente(nombre, nuevo.id));
     if(soloLectura) nuevo.soloLectura = true;
     if(alcanceTotal) nuevo.alcanceTotal = true;
     if(coordDisciplina) nuevo.coordinadorDisciplina = true;
     if(coordIng) nuevo.coordIngles = true;
-    if(regAcademico){ nuevo.regAcademico = true; if(!nuevo.cargo) nuevo.cargo = 'Registro académico y recepción'; }
+    if(regAcademico){ nuevo.regAcademico = true; nuevo.recepcion = false; if(!nuevo.cargo) nuevo.cargo = 'Registro académico'; }
+    if(recepcion){ nuevo.recepcion = true; if(!nuevo.cargo) nuevo.cargo = 'Recepción'; }
     commit(doc=>{ doc.docentes.push(nuevo); });
   }
   registrar('Usuario', (editingId?'Editó a ':'Creó a ') + nombre);
@@ -15672,7 +15938,7 @@ function renderPersonalizar(){
     </div>
   </div>`;
 
-  const tabsContenido = {mensaje:tabMensaje, identidad:tabIdentidad, grados:tabGrados, manual:tabManual, usuarios:tabUsuarios};
+  const tabsContenido = {mensaje:tabMensaje, identidad:tabIdentidad, grados:tabGrados, periodos:(soloDir ? renderFechasPeriodosCard() : ''), manual:tabManual, usuarios:tabUsuarios};
 
   return `
   <div class="page-head">
@@ -15685,6 +15951,7 @@ function renderPersonalizar(){
     ${soloDir?`
     <div class="period-tab ${vista==='identidad'?'active':''}" onclick="setPref('persVista','identidad')">Identidad del centro</div>
     <div class="period-tab ${vista==='grados'?'active':''}" onclick="setPref('persVista','grados')">Grados y aulas</div>
+    <div class="period-tab ${vista==='periodos'?'active':''}" onclick="setPref('persVista','periodos')">Fechas de los períodos</div>
     <div class="period-tab ${vista==='manual'?'active':''}" onclick="setPref('persVista','manual')">Manual de convivencia</div>
     <div class="period-tab ${vista==='usuarios'?'active':''}" onclick="setPref('persVista','usuarios')">Usuarios, contraseñas y accesos</div>
     `:''}
@@ -16715,10 +16982,18 @@ function carFicha(estId, p){
     const c = condPromedio(estId, p);
     if(c!==null) out.conducta = String(Math.round(c));
   }
+  /* Asistencia automática: si el orientador no escribió nada, sale de las listas de asistencia del período (se puede cambiar a mano) */
+  const est = (DB.estudiantes||[]).find(x=>x.id===estId);
+  let ca = null;
+  try{ if(est && asisEnBoleta(est.grado, p)){ const c0 = asisConteoEst(est.grado, p, estId); if(c0 && c0.total>0) ca = c0; } }catch(e){}
   if(out.inas===undefined || out.inas===''){
-    const b = ((boletaDatos(estId).inasistencias)||{})[p];
-    if(b!==undefined && String(b).trim()!=='') out.inas = String(b).trim();
+    if(ca){ out.inas = String(ca.A + ca.J); out.inasAuto = true; }
+    else{
+      const b = ((boletaDatos(estId).inasistencias)||{})[p];
+      if(b!==undefined && String(b).trim()!=='') out.inas = String(b).trim();
+    }
   }
+  if(ca && (out.tardias===undefined || out.tardias==='')){ out.tardias = String(ca.T); out.tardAuto = true; }
   return out;
 }
 function carMut(estId, p, fn){
@@ -16750,8 +17025,11 @@ function carGradoSel(){
 }
 function carNivelCodigo(n){ return {comunicacion:'CV', leve:'F1', grave:'F2', muygrave:'F3'}[n] || ''; }
 function carEnPeriodo(fecha, p){
+  /* Las fechas salen solas de Personalizar → Fechas de los períodos (inicio y final) */
+  const pf = ((DB.config && DB.config.periodosFechas) || [])[p-1] || {};
   const cfg = (carDatos().config||{}).periodos || {};
-  const r = cfg[p] || {};
+  const fin0 = periodoFinISO(p);
+  const r = (pf.inicio || fin0) ? {ini: pf.inicio || '', fin: fin0 || ''} : (cfg[p] || {});
   if(!r.ini && !r.fin) return true;
   if(!fecha) return false;
   if(r.ini && fecha < r.ini) return false;
@@ -16998,25 +17276,26 @@ function renderCaracterizacion(){
   const tablaGrupo = `
   <div style="overflow:auto;">
   <table style="border-collapse:collapse; width:100%; min-width:900px;">
-    <tr><th ${th}>N.°</th><th ${th} style="text-align:left;">Nombre del estudiante</th>
-      ${asigs.map(a=>`<th ${th.replace('padding:4px;','padding:4px 6px; white-space:normal; line-height:1.25; vertical-align:middle;')}>${dosLineasTexto(a.nombre)}</th>`).join('')}
-      <th ${th}>Conducta<br>(10-100)</th><th ${th}>Reportes F1 · F2 · F3 · CV</th><th ${th}>Inasistencias (días)</th><th ${th}>Llegadas tardías</th></tr>
+    <tr><th ${th} rowspan="2">N.°</th><th ${th} rowspan="2" style="text-align:left;">Nombre del estudiante</th>
+      ${asigs.map(a=>`<th ${th.replace('padding:4px;','padding:4px 6px; white-space:normal; line-height:1.25; vertical-align:middle;')} rowspan="2">${dosLineasTexto(a.nombre)}</th>`).join('')}
+      <th ${th} rowspan="2">Conducta<br>(10-100)</th><th ${th} colspan="4">Reportes</th><th ${th} rowspan="2">Inasist.<br>(días)</th><th ${th} rowspan="2">Llegadas<br>tardías</th></tr>
+    <tr>${['F1','F2','F3','CV'].map(k=>`<th ${th.replace('padding:4px;','padding:2px 0;')}>${k}</th>`).join('')}</tr>
     ${filas.map(f=>`<tr>
       <td ${td}>${f.i+1}</td>
       <td style="border:1px solid var(--line-strong); padding:3px 6px; font-size:13px; white-space:nowrap;">${esc(apellidosDe(f.e))}, ${esc(nombresDe(f.e))}</td>
       ${f.notas.map(n=>`<td ${td}${n!==null&&n<70?' ><span style="color:#c00;font-weight:600;">'+n+'</span>':'>'+(n===null?'':n)}</td>`).join('')}
       <td ${td}>${inp(f.e,'conducta',f.d.conducta,54)}</td>
-      <td ${td}>${esc(carReportesTexto(f.rep))}</td>
+      ${['F1','F2','F3','CV'].map(k=>`<td ${td.replace('padding:3px 4px;','padding:3px 0; width:30px;')}>${f.rep[k]>0?'<b style="color:#c00;">'+f.rep[k]+'</b>':''}</td>`).join('')}
       <td ${td}>${inp(f.e,'inas',f.d.inas,48)}</td>
       <td ${td}>${inp(f.e,'tardias',f.d.tardias,48)}</td>
     </tr>`).join('')}
     <tr style="font-weight:700; background:#f3f7fb;"><td ${td}></td><td style="border:1px solid var(--line-strong); padding:3px 6px; font-size:13px;">MEDIA GRUPAL</td>
       ${asigs.map((a,j)=>`<td ${td}>${media(filas.map(f=>f.notas[j]))}</td>`).join('')}
       <td ${td}>${media(filas.map(f=>f.d.conducta))}</td>
-      <td ${td}>${esc(carReportesTexto(['F1','F2','F3','CV'].reduce((o,k)=>{ o[k]=filas.reduce((s,f)=>s+f.rep[k],0); return o; },{})))}</td>
+      ${['F1','F2','F3','CV'].map(k=>{ const t = filas.reduce((s,f)=>s+f.rep[k],0); return `<td ${td.replace('padding:3px 4px;','padding:3px 0;')}>${t>0?t:''}</td>`; }).join('')}
       <td ${td}>${sumaN(filas.map(f=>f.d.inas))}</td><td ${td}>${sumaN(filas.map(f=>f.d.tardias))}</td></tr>
   </table></div>
-  <p class="nota-chica">Las notas y los reportes (F1, F2, F3, CV) salen solos de la plataforma. Conducta, inasistencias y llegadas tardías se escriben a mano. Las materias que el grado no recibe no aparecen, y si agregas una materia al grado, aparece sola.</p>`;
+  <p class="nota-chica">Las notas y los reportes (F1, F2, F3, CV) salen solos de la plataforma. La conducta sale sola de Conducta. Las inasistencias y llegadas tardías salen solas de Asistencia cuando hay lista del período (desde el Período III; en 3° grado, todos); puedes cambiarlas escribiendo otro número, y si dejas la casilla vacía vuelve al automático. Las materias que el grado no recibe no aparecen, y si agregas una materia al grado, aparece sola.</p>`;
 
   const celdaOps = (f, d)=>{
     if(f.tipo==='asist'){
@@ -17087,14 +17366,7 @@ function renderCaracterizacion(){
     <textarea id="car_obs_grupo" rows="4" ${dis} onchange="carObsGrupo('${esc(grado)}',${p},this.value)">${esc(carObsValor(grado,p))}</textarea>
     <span class="nota-chica">${((carDatos().obs||{})[grado+'|'+p]!==undefined)?'Editado por ti.':'Sugerencia automática con las notas, reportes y datos del grupo; puedes editarla.'}
     ${(((carDatos().obs||{})[grado+'|'+p]!==undefined) && edit)?`<button class="btn btn-sm" onclick="carRestablecerObs('${esc(grado)}',${p})">Volver a la sugerencia</button>`:''}</span></div>
-  <details class="card" style="margin:10px 0; padding:10px 14px;">
-    <summary style="cursor:pointer;"><b>Fechas del período ${ROMANOS[p-1]}</b> (para contar solo los reportes de este período)</summary>
-    <div class="filters" style="margin-top:8px;">
-      <div class="field"><label>Desde</label><input type="date" ${dis} value="${esc(rangos.ini||'')}" onchange="carFechaPeriodo(${p},'ini',this.value)"></div>
-      <div class="field"><label>Hasta</label><input type="date" ${dis} value="${esc(rangos.fin||'')}" onchange="carFechaPeriodo(${p},'fin',this.value)"></div>
-    </div>
-    <p class="nota-chica">Si no pones fechas, se cuentan todos los reportes del año.</p>
-  </details>
+<p class="nota-chica" style="margin:6px 0;">Los reportes se cuentan solos con las fechas del período (Personalizar → Fechas de los períodos).</p>
   ${ficha}
   ${renderModalCopiarFicha()}`;
 }
@@ -17392,6 +17664,18 @@ function carSvgBarras(titulo, cats, series, opts){
     <text x="${W/2}" y="26" font-size="16" font-weight="bold" text-anchor="middle" fill="#1a2f55">${q(titulo)}</text>
     ${g}${leg}</svg>`;
 }
+/* Color de cada materia en las gráficas de la Caracterización */
+function carColorMateria(nombre, j){
+  const n = String(nombre||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const M = [['numeros y formas','#D32F2F'],['aritmetica y finanzas','#B71C1C'],['algebra y trigonometria','#E57373'],['precalculo','#FF5252'],
+    ['comunicacion','#F57C00'],['lengua y literatura','#FFA726'],['ciudadania y valores','#1E4FA3'],['biblia','#4FC3F7'],
+    ['robotica y computacion','#7B1FA2'],['ciencia y tecnologia','#2E9E4F'],['ingles','#F9C80E']];
+  for(let i=0;i<M.length;i++){ if(n===M[i][0]) return M[i][1]; }
+  for(let i=0;i<M.length;i++){ if(n.indexOf(M[i][0])>=0 || M[i][0].indexOf(n)>=0 && n.length>4) return M[i][1]; }
+  if(n==='matematica' || n==='matematicas') return '#8E1B3A';
+  const otros = ['#00897B','#6D4C41','#EC407A','#78909C','#9E9D24','#5D4037','#26A69A','#8D6E63','#AB47BC','#455A64'];
+  return otros[(j||0) % otros.length];
+}
 function caractHtml(grado, p, vista){
   const aj = DB.ajustes || {};
   const q = t => String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -17402,16 +17686,20 @@ function caractHtml(grado, p, vista){
   const media = arr => { const v = arr.filter(x=>x!==null && x!=='' && x!==undefined && !isNaN(Number(x))).map(Number); return v.length ? Math.round(v.reduce((s,x)=>s+x,0)/v.length) : ''; };
   const sumaN = arr => { const v = arr.filter(x=>x!=='' && x!==undefined && !isNaN(Number(x))).map(Number); return v.length ? v.reduce((s,x)=>s+x,0) : ''; };
   const filas = ests.map(e=>({e, d:carFicha(e.id,p), rep:carReportes(e.id,p), notas:asigs.map(a=>carNota(e.id,a.id,p,grado))}));
-  const cab = `<div class="cab">${aj.logo?`<img src="${aj.logo}" class="logo">`:'<div class="logo"></div>'}
-    <table class="tcab"><tr><td colspan="2" class="c1">${q((aj.nombreColegio||'').toUpperCase())}<br><span class="c2">CARACTERIZACIÓN PSICOPEDAGÓGICA – AÑO LECTIVO ${q(aj.anio||'')}</span><br><span class="c2">PERÍODO ${ROMANOS[p-1]}</span></td></tr>
-    <tr><td><b>Docente:</b> ${q(carOrientador(grado))}</td><td><b>Grado:</b> ${q(grado)}</td></tr></table></div>`;
+  let pn = 0;
+  const chipsH = arr => '<div class="dt">'+arr.map(c=>'<span class="ch"><b>'+q(c[0])+'</b> '+q(c[1])+'</span>').join('')+'</div>';
+  const pgA = (tag, chips, inner) => { pn++; return '<div class="pg"><div class="enc">'+(aj.logo?'<img class="lg" src="'+aj.logo+'">':'')+
+    '<div class="et">'+q((aj.nombreColegio||'').toUpperCase())+'<small>Caracterización psicopedagógica · Año lectivo '+q(aj.anio||'')+'</small></div><div class="tag">'+q(tag)+'</div></div>'+
+    '<div class="cu">'+chipsH(chips)+inner+'</div><div class="pie"><span>Miss Brenda Gómez · Caracterización '+q(grado)+' · Período '+ROMANOS[p-1]+'</span><span>Página '+pn+'</span></div></div>'; };
+  const horiz = asigs.length <= 9;
+  const thv = txt => horiz ? '<th rowspan="2">'+dosLineasTexto(txt)+'</th>' : '<th class="v" rowspan="2"><div>'+q(txt)+'</div></th>';
+  const repTd = rep => ['F1','F2','F3','CV'].map(k=>'<td class="rc'+(rep[k]>0?' rj':'')+'">'+(rep[k]>0?rep[k]:'')+'</td>').join('');
   const rojo = n => (n!==null && n!=='' && Number(n)<70) ? ' class="rj"' : '';
-  const pag1 = `<div class="pg">${cab}
-    <h3>1. Media del grupo por asignatura durante el período ${ROMANOS[p-1]}</h3>
-    <table class="tg"><tr><th>N.°</th><th class="nm">Nombre del estudiante</th>${asigs.map(a=>`<th class="v"><div>${q(a.nombre)}</div></th>`).join('')}<th class="v"><div>Conducta (10-100)</div></th><th class="rp">Reportes F1 · F2 · F3 · CV</th><th class="v"><div>Inasistencias (días)</div></th><th class="v"><div>Llegadas tardías</div></th></tr>
-    ${filas.map((f,i)=>`<tr><td>${i+1}</td><td class="nm">${q(apellidosDe(f.e))}, ${q(nombresDe(f.e))}</td>${f.notas.map(n=>`<td${rojo(n)}>${n===null?'':n}</td>`).join('')}<td>${q(f.d.conducta||'')}</td><td class="rp">${q(carReportesTexto(f.rep))}</td><td>${q(f.d.inas||'')}</td><td>${q(f.d.tardias||'')}</td></tr>`).join('')}
-    <tr class="mg"><td></td><td class="nm">MEDIA GRUPAL</td>${asigs.map((a,j)=>`<td>${media(filas.map(f=>f.notas[j]))}</td>`).join('')}<td>${media(filas.map(f=>f.d.conducta))}</td><td class="rp">${q(carReportesTexto(['F1','F2','F3','CV'].reduce((o,k)=>{ o[k]=filas.reduce((s,f)=>s+f.rep[k],0); return o; },{})))}</td><td>${sumaN(filas.map(f=>f.d.inas))}</td><td>${sumaN(filas.map(f=>f.d.tardias))}</td></tr></table>
-    <p><b>Observaciones:</b> ${q(carObsValor(grado,p))}</p></div>`;
+  const pag1 = pgA('MEDIA DEL GRUPO', [['Docente', carOrientador(grado)], ['Grado', grado], ['Período', ROMANOS[p-1]]], `<h3>1. Media del grupo por asignatura durante el período ${ROMANOS[p-1]}</h3>
+    <table class="tg ${filas.length>16?'ap':''}"><tr><th rowspan="2">N.°</th><th class="nm" rowspan="2">Estudiante</th>${asigs.map(a=>thv(a.nombre)).join('')}${thv('Conducta (10-100)')}<th colspan="4" class="gr">Reportes</th>${thv('Inasistencias (días)')}${thv('Llegadas tardías')}</tr><tr><th class="sb">F1</th><th class="sb">F2</th><th class="sb">F3</th><th class="sb">CV</th></tr>
+    ${filas.map((f,i)=>`<tr><td>${i+1}</td><td class="nm">${q(apellidosDe(f.e))}, ${q(nombresDe(f.e))}</td>${f.notas.map(n=>`<td${rojo(n)}>${n===null?'':n}</td>`).join('')}<td>${q(f.d.conducta||'')}</td>${repTd(f.rep)}<td>${q(f.d.inas||'')}</td><td>${q(f.d.tardias||'')}</td></tr>`).join('')}
+    <tr class="mg"><td></td><td class="nm">MEDIA GRUPAL</td>${asigs.map((a,j)=>`<td>${media(filas.map(f=>f.notas[j]))}</td>`).join('')}<td>${media(filas.map(f=>f.d.conducta))}</td>${repTd(['F1','F2','F3','CV'].reduce((o,k)=>{ o[k]=filas.reduce((s,f)=>s+f.rep[k],0); return o; },{}))}<td>${sumaN(filas.map(f=>f.d.inas))}</td><td>${sumaN(filas.map(f=>f.d.tardias))}</td></tr></table>
+    <p class="ob"><b>Observaciones:</b> ${q(carObsValor(grado,p))}</p>`);
   const marca = (sel, op) => (sel.includes(op) ? '☒' : '☐') + ' ' + q(op);
   const filaFicha = (a, f, i, d, e)=>{
     let celda = '';
@@ -17433,33 +17721,39 @@ function caractHtml(grado, p, vista){
   let cuerpo = pag1;
   ests.forEach(e=>{
     const d = carFicha(e.id, p);
-    cuerpo += `<div class="pg"><p class="ft">Ficha individual</p><p><b>Estudiante:</b> ${q(nombreLargo(e))}</p>${tablaFicha(CAR_ESQUEMA.slice(0,CAR_PUNTO_CORTE-1), d, e)}</div>`;
-    cuerpo += `<div class="pg"><p class="ft">Ficha individual — ${q(nombreLargo(e))}</p>${tablaFicha(CAR_ESQUEMA.slice(CAR_PUNTO_CORTE-1), d, e)}</div>`;
+    const chE = [['Estudiante', nombreLargo(e)], ['Grado', grado], ['Período', ROMANOS[p-1]]];
+    cuerpo += pgA('FICHA INDIVIDUAL', chE, tablaFicha(CAR_ESQUEMA.slice(0,CAR_PUNTO_CORTE-1), d, e));
+    cuerpo += pgA('FICHA INDIVIDUAL', chE, tablaFicha(CAR_ESQUEMA.slice(CAR_PUNTO_CORTE-1), d, e));
     const visP = carPeriodosVis();
-    const series = asigs.map((a,j)=>({nombre:a.nombre, color:palette(j), vals:[1,2,3,4].map(per=>visP.indexOf(per)>=0 ? carNota(e.id,a.id,per,grado) : null)}));
-    cuerpo += `<div class="pg"><h3>Análisis estadístico por estudiante:</h3><p><b>Nombre:</b> ${q(nombreLargo(e))}</p>
+    const series = asigs.map((a,j)=>({nombre:a.nombre, color:carColorMateria(a.nombre, j), vals:[1,2,3,4].map(per=>visP.indexOf(per)>=0 ? carNota(e.id,a.id,per,grado) : null)}));
+    cuerpo += pgA('ANÁLISIS POR ESTUDIANTE', [['Estudiante', nombreLargo(e)], ['Grado', grado]], `<h3>Análisis estadístico</h3>
       ${carSvgBarras(nombreLargo(e), ['PERÍODO I','PERÍODO II','PERÍODO III','PERÍODO IV'], series, {etiquetas:true, h:380})}
-      <p><b>Observaciones:</b> ${q(carValorTexto(e.id,p,'observaciones',grado))}</p></div>`;
+      <p class="ob"><b>Observaciones:</b> ${q(carValorTexto(e.id,p,'observaciones',grado))}</p>`);
   });
-  const per = [1,2,3,4].map((n,j)=>({nombre:'PERÍODO '+ROMANOS[j], color:['#1f5f8b','#e8793a','#2e7d32','#2aa7e0'][j], vals:ests.map(e=>{ if(carPeriodosVis().indexOf(n)<0) return null; const v=promedioPeriodoEstudiante(e.id,grado,n); return v===null?null:Math.round(v); })}));
-  cuerpo += `<div class="pg"><h3>2. Gráfica global por grado — ${q(grado)}</h3>${carSvgBarras('GRÁFICA COMPARATIVA — MEDIA POR PERÍODO', ests.map(nombreCorto), per, {rotar:true, h:430})}</div>`;
+  const per = [1,2,3,4].map((n,j)=>({nombre:'PERÍODO '+ROMANOS[j], color:['#14284B','#C8102E','#5b7db1','#e88a97'][j], vals:ests.map(e=>{ if(carPeriodosVis().indexOf(n)<0) return null; const v=promedioPeriodoEstudiante(e.id,grado,n); return v===null?null:Math.round(v); })}));
+  cuerpo += pgA('GRÁFICA GLOBAL', [['Grado', grado]], `<h3>2. Gráfica global por grado — ${q(grado)}</h3>${carSvgBarras('GRÁFICA COMPARATIVA — MEDIA POR PERÍODO', ests.map(nombreCorto), per, {rotar:true, h:430})}`);
   const titulo = 'Caracterización ' + grado + ' - Período ' + ROMANOS[p-1];
   const barra = vista ? '<div class="barra"><button onclick="window.print()">Imprimir / Guardar como PDF</button></div>' : '';
   const auto = vista ? '' : '<script>window.onload=function(){setTimeout(function(){window.print();},400);};<\/script>';
   return '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>'+q(titulo)+'</title><style>'+
-  '@page{ size: letter landscape; margin:10mm; }'+
+  '@page{ size: letter landscape; margin:0; }'+
   '*{ box-sizing:border-box; -webkit-print-color-adjust:exact; print-color-adjust:exact; }'+
-  'body{ margin:0; font-family:"Times New Roman",serif; font-size:10.5pt; color:#000; background:#d8d8d8; }'+
-  '.barra{ position:sticky; top:0; z-index:5; background:#002060; padding:8px; text-align:center; } .barra button{ font-size:14px; padding:8px 18px; cursor:pointer; }'+
-  '.pg{ width:259mm; min-height:196mm; margin:0 auto 12px; background:#fff; padding:6mm 8mm; page-break-after:always; }'+
+  'body{ margin:0; font-family:Arial,Helvetica,sans-serif; font-size:10.5pt; color:#1d2b4a; background:#e9edf4; }'+
+  '.barra{ position:sticky; top:0; z-index:5; background:#14284B; padding:8px; text-align:center; } .barra button{ font-size:14px; padding:8px 18px; cursor:pointer; }'+
+  '.pg{ width:11in; height:8.5in; margin:0 auto 14px; background:#fff; display:flex; flex-direction:column; overflow:hidden; page-break-after:always; box-shadow:0 6px 22px rgba(20,40,75,.25); }'+
   '.pg:last-of-type{ page-break-after:auto; }'+
-  '@media print{ body{ background:#fff; } .pg{ margin:0; width:auto; min-height:0; padding:0; } .barra{ display:none; } }'+
-  'h3{ font-size:12pt; margin:8px 0 6px; } p{ margin:4px 0; } .ft{ font-size:11pt; }'+
-  '.cab{ display:flex; gap:12px; align-items:center; margin-bottom:6px; } .logo{ width:22mm; height:22mm; object-fit:contain; }'+
-  '.tcab{ flex:1; border-collapse:collapse; } .tcab td{ border:1px solid #000; padding:3px 6px; font-family:Calibri,Arial,sans-serif; } .c1{ text-align:center; font-size:13pt; font-weight:bold; } .c2{ font-size:9.5pt; font-weight:bold; }'+
-  '.tg{ border-collapse:collapse; width:100%; font-size:9.5pt; } .tg th,.tg td{ border:1px solid #000; padding:3px 3px; text-align:center; } .tg th{ background:#dcebf7; }'+
-  '.tg .nm{ text-align:left; white-space:nowrap; } .tg th.v{ height:34mm; padding:2px; } .tg th.v div{ writing-mode:vertical-rl; transform:rotate(180deg); margin:auto; font-size:9pt; } .tg .rp{ white-space:nowrap; } .tg .mg td{ font-weight:bold; background:#f3f7fb; } .rj{ color:#e00000; font-weight:bold; }'+
-  '.tf{ border-collapse:collapse; width:100%; font-size:9.5pt; } .tf td,.tf th{ border:1px solid #000; padding:3px 6px; vertical-align:top; } .tf .hd th{ background:#bde0f5; text-align:left; } .tf .ar{ font-weight:bold; width:28mm; } .tf td:nth-child(2){ width:62mm; } .op{ display:inline-block; margin-right:10px; white-space:nowrap; }'+
+  '@media print{ body{ background:#fff; } .pg{ margin:0; box-shadow:none; } .barra{ display:none; } }'+
+  '.enc{ position:relative; height:88px; background:#14284B; border-bottom:6px solid #C8102E; flex:none; } .lg{ position:absolute; left:32px; top:8px; width:72px; height:72px; border-radius:50%; background:#fff; object-fit:contain; }'+
+  '.et{ position:absolute; left:122px; top:0; bottom:0; right:260px; display:flex; flex-direction:column; justify-content:center; color:#fff; font-weight:bold; font-size:16px; line-height:1.2; } .et small{ font-weight:normal; font-size:12px; margin-top:4px; color:#d9e1f2; }'+
+  '.tag{ position:absolute; right:0; top:28px; background:#C8102E; color:#fff; font-weight:bold; font-size:13px; padding:10px 18px 10px 28px; clip-path:polygon(14px 0,100% 0,100% 100%,0 100%); }'+
+  '.cu{ flex:1; padding:12px 32px; overflow:hidden; } .dt{ display:flex; gap:10px; margin-bottom:8px; flex-wrap:wrap; } .ch{ background:#eef1f7; border:1px solid #cfd8ea; color:#14284B; border-radius:14px; padding:4px 12px; font-size:12px; } .ch b{ color:#C8102E; }'+
+  'h3{ font-size:14px; color:#14284B; margin:6px 0; } p{ margin:4px 0; }'+
+  '.ob{ margin-top:10px; padding:8px 12px; border-left:4px solid #C8102E; background:#f5f7fb; border-radius:6px; font-size:12px; }'+
+  '.pie{ flex:none; height:38px; background:#14284B; border-top:5px solid #C8102E; color:#fff; font-size:11px; display:flex; align-items:center; justify-content:space-between; padding:0 32px; }'+
+  '.tg{ border-collapse:collapse; width:100%; font-size:11.5px; } .tg th{ background:#14284B; color:#fff; padding:6px 4px; font-size:10.5px; line-height:1.2; } .tg td{ padding:6px 4px; text-align:center; border-bottom:1px solid #e3e9f3; } .tg.ap td{ padding:2px 3px; font-size:10px; }'+
+  '.tg tr:nth-child(even) td{ background:#f7f9fc; } .tg .nm{ text-align:left; white-space:nowrap; font-weight:bold; color:#14284B; } .tg th.nm{ color:#fff; } .tg th.v{ height:34mm; padding:2px; } .tg th.v div{ writing-mode:vertical-rl; transform:rotate(180deg); margin:auto; font-size:9pt; } .tg .rp{ white-space:nowrap; } .tg th.gr{ border-bottom:1px solid #5b7db1; } .tg th.sb{ background:#1d3866; padding:3px 0; width:28px; } .tg td.rc{ width:28px; padding-left:0; padding-right:0; }'+
+  '.tg .mg td{ font-weight:bold; background:#fbe6ea !important; color:#14284B; } .rj{ color:#C8102E; font-weight:bold; }'+
+  '.tf{ border-collapse:collapse; width:100%; font-size:9.5pt; } .tf td,.tf th{ border-bottom:1px solid #e3e9f3; padding:3px 6px; vertical-align:top; } .tf .hd th{ background:#14284B; color:#fff; text-align:left; } .tf .ar{ font-weight:bold; color:#C8102E; width:28mm; } .tf td:nth-child(2){ width:62mm; } .op{ display:inline-block; margin-right:10px; white-space:nowrap; }'+
   '</style></head><body>'+barra+cuerpo+auto+'</body></html>';
 }
 function descargarCaracterizacion(vista){
@@ -17630,7 +17924,7 @@ function renderBoletas(){
   const barra = `<div style="display:flex; gap:6px; margin-bottom:14px; flex-wrap:wrap;">
     <button class="btn ${tab==='boletas'?'btn-primary':''}" id="bol_tab_boletas" onclick="setPref('bolTab','boletas')">Boletas</button>
     <button class="btn ${tab==='caract'?'btn-primary':''}" id="bol_tab_caract" onclick="setPref('bolTab','caract')">Caracterización</button>
-    ${gradosBoleta(currentUser).length>0 ? `<button class="btn ${tab==='comp'?'btn-primary':''}" id="bol_tab_comp" onclick="setPref('bolTab','comp')">Complementar caracterización</button>` : ''}
+    ${(gradosBoleta(currentUser).length>0 && !esRegAcademico(currentUser)) ? `<button class="btn ${tab==='comp'?'btn-primary':''}" id="bol_tab_comp" onclick="setPref('bolTab','comp')">Complementar caracterización</button>` : ''}
   </div>`;
   if(tab==='comp') return barra + renderGuardarManualBanner() + renderComplemento();
   if(tab==='caract'){
@@ -18382,7 +18676,7 @@ function calcularCarta(est, grado, asig, periodo, historica){
   const firma = (docente ? docente.nombre : '') ;
   return {
     k, est, grado, asig, periodo, nombre, exam, prom, reprobExam, reprobProm, sinExam,
-    cols: [{t:'Tareas', v:fmt(promTareas)}].concat(integ.map(x=>({t:x.corto, v:fmt(x.nota)}))).concat([{t:'Examen', v:fmt(exam)},{t:'Promedio', v:fmt(prom)}]),
+    cols: [{t:'Tareas', v:fmt(promTareas)}].concat(integ.map(x=>({t:x.corto, v:fmt(x.nota)}))).concat([{t:'Examen', v:sinExam?'No realizó':fmt(exam)},{t:'Promedio', v:fmt(prom)}]),
     gen: {intro, accion, firma},
     fecha: crFechaDe(k) || hoyLocalISO(),
     sinFecha: !crFechaDe(k)
@@ -18391,8 +18685,9 @@ function calcularCarta(est, grado, asig, periodo, historica){
 /* Carta de la recuperación extraordinaria: ya hizo el examen y el examen de recuperación y aun así no aprueba la materia */
 function calcularCartaExtra(est, grado, asig, periodo){
   const cfg = crConfig();
-  if(getEstado(est.id, asig.id, periodo, 'examen')==='norealizado') return null;
   const exam = getComp(est.id, asig.id, periodo, 'examen');
+  const exNR = getEstado(est.id, asig.id, periodo, 'examen')==='norealizado';
+  const recNR = getEstado(est.id, asig.id, periodo, claveRecuperacion('examen'))==='norealizado';
   const rec = getComp(est.id, asig.id, periodo, claveRecuperacion('examen'));
   const rec2 = getComp(est.id, asig.id, periodo, claveRecExtra('examen'));
   const hay = v => v!==undefined && v!==null && !isNaN(v);
@@ -18407,13 +18702,17 @@ function calcularCartaExtra(est, grado, asig, periodo){
   const k = est.id+'|'+asig.id+'|'+periodo+'|x';
   const nombre = (nombresDe(est)+' '+apellidosDe(est)).trim();
   const ord = CR_ORDINAL[periodo-1] || (periodo+'.º');
-  const intro = 'Por este medio informo que el/la estudiante ' + nombre + ', tras completar su proceso académico correspondiente al ' + ord + ' período en la asignatura de ' + asig.nombre + ', y habiendo desarrollado el examen de recuperación, aún no alcanzó la nota mínima requerida para aprobar la materia (promedio final ' + fmt(prom) + '). Lo anterior se detalla en la tabla siguiente:';
+  const quien = exNR && recNR ? 'y no habiendo realizado el examen ordinario ni el examen de recuperación'
+    : exNR ? 'no habiendo realizado el examen ordinario y habiendo desarrollado el examen de recuperación'
+    : recNR ? 'habiendo desarrollado el examen ordinario y no habiendo realizado el examen de recuperación'
+    : 'y habiendo desarrollado el examen de recuperación';
+  const intro = 'Por este medio informo que el/la estudiante ' + nombre + ', tras completar su proceso académico correspondiente al ' + ord + ' período en la asignatura de ' + asig.nombre + ', ' + quien + ', aún no alcanzó la nota mínima requerida para aprobar la materia (promedio final ' + fmt(prom) + '). Lo anterior se detalla en la tabla siguiente:';
   const entrega = ((DB.guiasExt||{})[guiaKey(grado, asig.id, periodo)]||{}).entrega || '';
   const accion = 'Por lo que el estudiante o la estudiante deberá completar la siguiente GUÍA DE RECUPERACIÓN EXTRAORDINARIA' + (entrega ? ', la cual deberá entregar el ' + guiaFechaLarga(entrega) : '') + '.';
   const docente = docenteDeAsignatura(grado, asig.id);
   return {
     k, est, grado, asig, periodo, nombre, exam, prom, reprobExam: Math.round(exam) < cfg.umbral, reprobProm:true, sinExam:false, extra:true, rec,
-    cols: [{t:'Tareas', v:fmt(promTareas)}].concat(integ).concat([{t:'Examen', v:fmt(exam)},{t:'Recuperación', v:fmt(rec)},{t:'Promedio', v:fmt(prom)}]),
+    cols: [{t:'Tareas', v:fmt(promTareas)}].concat(integ).concat([{t:'Examen', v:exNR?'No realizó':fmt(exam)},{t:'Recuperación', v:recNR?'No realizó':fmt(rec)},{t:'Promedio', v:fmt(prom)}]),
     gen: {intro, accion, firma:(docente ? docente.nombre : '')},
     fecha: crFechaDe(k) || hoyLocalISO(),
     sinFecha: !crFechaDe(k)
@@ -18451,7 +18750,7 @@ function cartasDeAula(grado, periodo, asigFiltro){
 }
 function crTablaHtml(c, umbral){
   const bd = 'border:1px solid #222; padding:5px 6px; text-align:center;';
-  const rojo = v => (v!=='' && !isNaN(Number(v)) && Math.round(Number(v)) < umbral) ? 'color:#e00000;' : '';
+  const rojo = v => (v==='No realizó' || (v!=='' && !isNaN(Number(v)) && Math.round(Number(v)) < umbral)) ? 'color:#e00000;' : '';
   return `<table style="width:100%; border-collapse:collapse; margin:8px 0; font-size:13.5px;">
     <tr><td colspan="${c.cols.length+1}" style="${bd}">Estudiante: <b style="color:#002060;">${esc(c.nombre)}</b></td></tr>
     <tr><td style="${bd}">Materia</td>${c.cols.map(x=>`<td style="${bd}${x.t==='Promedio'?' background:#bdf0ff;':''}">${esc(x.t)}</td>`).join('')}</tr>
@@ -18889,7 +19188,7 @@ async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   const cfg = crConfig();
   const aj = DB.ajustes || {};
   const q = t => String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  const rojo = v => (v!=='' && !isNaN(Number(v)) && Math.round(Number(v)) < cfg.umbral) ? ' rojo' : '';
+  const rojo = v => (v==='No realizó' || (v!=='' && !isNaN(Number(v)) && Math.round(Number(v)) < cfg.umbral)) ? ' rojo' : '';
   const hl = (txt, c) => {
     let h = q(txt);
     [c.nombre, c.asig.nombre].forEach(w=>{ const e = q(w); if(e) h = h.split(e).join('<mark>'+e+'</mark>'); });
@@ -18898,9 +19197,11 @@ async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   const parr = (t, c) => String(t||'').split(/\n+/).filter(x=>x.trim()).map(x=>'<p>'+hl(x, c)+'</p>').join('');
   const pagina = c => `
   <div class="pagina">
-    <div class="enc"><div class="azul"></div><div class="cian"></div>
+    <div class="enc"><div class="azul"></div>
       ${aj.logo?`<img src="${aj.logo}" class="logo">`:''}
       <div class="enc-txt">${q((aj.nombreColegio||'').toUpperCase())}</div>
+      <div class="tag">${c.extra?'RECUPERACIÓN EXTRAORDINARIA':'RECUPERACIÓN DE EXAMEN'}</div>
+      <div class="rojol"></div>
     </div>
     <div class="cuerpo">
       <p class="der">${q(cfg.lugar)}</p>
@@ -18912,7 +19213,7 @@ async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
         <tr class="th"><td>Materia</td>${c.cols.map(x=>`<td${x.t==='Promedio'?' class="prom"':''}>${q(x.t)}</td>`).join('')}</tr>
         <tr class="dt"><td class="mat"><mark>${q(c.asig.nombre)}</mark></td>${c.cols.map(x=>`<td class="${(x.t==='Promedio'?'prom':'')+rojo(x.v)}">${q(x.v)}</td>`).join('')}</tr>
       </table>
-      ${c.extra ? parr(c.accion, c).replace('GUÍA DE RECUPERACIÓN EXTRAORDINARIA','<b style="font-family:Arial,Helvetica,sans-serif; font-size:.92em; letter-spacing:0;">GUÍA DE RECUPERACIÓN EXTRAORDINARIA</b>') : parr(c.accion, c)}
+      ${c.extra ? parr(c.accion, c).replace('GUÍA DE RECUPERACIÓN EXTRAORDINARIA','<b style="font-family:Arial,Helvetica,sans-serif; font-size:.92em; letter-spacing:0; color:#C8102E;">GUÍA DE RECUPERACIÓN EXTRAORDINARIA</b>') : parr(c.accion, c)}
       ${c.extra?'':parr(cfg.horario, c)}
       <p>${q(cfg.cierre)}</p>
       <div class="firma"><p>${q(c.firmaTxt)}</p><p>Docente de <mark>${q(c.asig.nombre)}</mark></p></div>
@@ -18931,26 +19232,27 @@ async function descargarCartasRecuperacion(soloK, vista, todasMaterias){
   '@page{ size: letter portrait; margin:0; }' +
   '*{ box-sizing:border-box; -webkit-print-color-adjust:exact; print-color-adjust:exact; }' +
   'body{ margin:0; font-family:"Berlin Sans FB","Berlin Sans FB Demi","Trebuchet MS",Arial,sans-serif; font-size:14pt; line-height:1.41; color:#111; background:#d8d8d8; }' +
-  '.barra{ position:sticky; top:0; z-index:5; background:#002060; padding:8px; text-align:center; } .barra button{ font-size:14px; padding:8px 18px; cursor:pointer; }' +
+  '.barra{ position:sticky; top:0; z-index:5; background:#14284B; padding:8px; text-align:center; } .barra button{ font-size:14px; padding:8px 18px; cursor:pointer; }' +
   '.pagina{ position:relative; width:215.9mm; min-height:277mm; margin:0 auto 14px; background:#fff; display:flex; flex-direction:column; page-break-after:always; }' +
   '.pagina:last-of-type{ page-break-after:auto; }' +
   '@media print{ body{ background:#fff; } .pagina{ margin:0; } .barra{ display:none; } }' +
   '.enc{ position:relative; flex:none; height:30mm; }' +
-  '.azul{ position:absolute; inset:0; background:#002060; }' +
-  '.cian{ position:absolute; top:0; right:0; width:70mm; height:100%; background:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27100%27 height=%27100%27 viewBox=%270 0 100 100%27 preserveAspectRatio=%27none%27%3E%3Cpolygon points=%2734.3,-3 104,-3 104,103 -3,103%27 fill=%27%2300b0f0%27/%3E%3C/svg%3E") no-repeat; background-size:100% 100%; }' +
+  '.azul{ position:absolute; inset:0; background:#14284B; }' +
+  '.tag{ position:absolute; top:9mm; right:0; color:#fff; font:bold 12px Arial,Helvetica,sans-serif; letter-spacing:.5px; padding:9px 7mm 9px 10mm; white-space:nowrap; background:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27100%27 height=%27100%27 viewBox=%270 0 100 100%27 preserveAspectRatio=%27none%27%3E%3Cpolygon points=%2710,-3 104,-3 104,103 -3,103%27 fill=%27%23C8102E%27/%3E%3C/svg%3E") no-repeat; background-size:100% 100%; }' +
+  '.rojol{ position:absolute; left:0; right:0; bottom:0; height:5px; background:#C8102E; }' +
   '.logo{ position:absolute; left:12mm; top:4mm; height:22mm; width:22mm; object-fit:contain; background:#fff; border-radius:50%; }' +
-  '.enc-txt{ position:absolute; left:40mm; top:0; bottom:0; display:flex; align-items:center; color:#fff; font-weight:bold; font-size:15px; letter-spacing:.5px; max-width:105mm; line-height:1.2; }' +
+  '.enc-txt{ position:absolute; left:40mm; top:0; bottom:0; display:flex; align-items:center; color:#fff; font-weight:bold; font-size:15px; letter-spacing:.5px; max-width:92mm; line-height:1.2; }' +
   '.cuerpo{ flex:1; padding:6mm 20mm 4mm; text-align:justify; }' +
   '.cuerpo p{ margin:0 0 8px; } .der{ text-align:right; margin-bottom:0 !important; } .fecha{ margin-bottom:12px !important; }' +
-  '.t{ width:100%; max-width:100%; table-layout:fixed; border-collapse:collapse; margin:6px 0 26px; font-family:Arial,Helvetica,sans-serif; font-size:13px; } .t td{ border:1px solid #002060; padding:4px 3px; text-align:center; overflow-wrap:break-word; } .t tr:nth-child(n+2) td:first-child{ width:22%; }' +
-  '.t tr:first-child td{ background:#e8f1fb; color:#002060; font-size:17px; padding:6px 4px; } .t tr:first-child td b{ font-size:19px; } .t tr.th td{ background:#002060; color:#fff; font-weight:bold; } .t tr.th td.prom{ background:#00b0f0; }' +
-  '.t .dt td{ font-weight:bold; font-size:17px; } .t .dt td.mat{ font-size:13px; } .t .dt td.prom{ background:#d6f2fd; color:#002060; } .t .dt td.mat{ color:#002060; } .rojo{ color:#e00000 !important; }' +
-  'mark{ background:none; color:#002060; font-weight:bold; }' +
+  '.t{ width:100%; max-width:100%; table-layout:fixed; border-collapse:collapse; margin:6px 0 26px; font-family:Arial,Helvetica,sans-serif; font-size:13px; } .t td{ border:1px solid #14284B; padding:4px 3px; text-align:center; overflow-wrap:break-word; } .t tr:nth-child(n+2) td:first-child{ width:22%; }' +
+  '.t tr:first-child td{ background:#eef1f7; color:#14284B; font-size:17px; padding:6px 4px 6px 10px; text-align:left; } .t tr:first-child td b{ font-size:19px; } .t tr.th td{ background:#14284B; color:#fff; font-weight:bold; } .t tr.th td.prom{ background:#C8102E; }' +
+  '.t .dt td{ font-weight:bold; font-size:17px; } .t .dt td.mat{ font-size:13px; } .t .dt td.prom{ background:#fbe6ea; color:#C8102E; } .t .dt td.mat{ color:#14284B; } .rojo{ color:#C8102E !important; }' +
+  'mark{ background:none; color:#14284B; font-weight:bold; }' +
   '.firma{ margin-top:72px; text-align:left; } .firma p{ margin:0; }' +
   '.pie{ position:relative; flex:none; height:30mm; }' +
-  '.pie-in{ display:flex; gap:10mm; padding:4mm 14mm 0; font-size:10px; line-height:1.3; color:#002060; font-family:Arial,sans-serif; } .pie-in div{ flex:1; }' +
-  '.p1 b{ font-size:11px; } .p1 span{ color:#00b0f0; font-weight:bold; }' +
-  '.verde{ position:absolute; left:0; right:0; bottom:0; height:8mm; background:#3bb76a; }' +
+  '.pie-in{ display:flex; gap:10mm; padding:4mm 14mm 0; font-size:10px; line-height:1.3; color:#14284B; font-family:Arial,sans-serif; } .pie-in div{ flex:1; }' +
+  '.p1 b{ font-size:11px; } .p1 span{ color:#C8102E; font-weight:bold; }' +
+  '.verde{ position:absolute; left:0; right:0; bottom:0; height:8mm; background:#14284B; border-top:1.5mm solid #C8102E; }' +
   '.gpag{ width:215.9mm; height:277mm; margin:0 auto 14px; background:#fff; page-break-after:always; display:flex; align-items:center; justify-content:center; } .gpag img{ max-width:100%; max-height:100%; object-fit:contain; }' +
   '@media print{ .gpag{ margin:0; height:278mm; } }' +
   '</style></head><body>' + barra + cartas.map(c=>pagina(c) + (c.extra && conGuias ? paginaGuia(c) : '')).join('') + (conGuias ? auto : '') + '</body></html>';
@@ -19897,7 +20199,7 @@ function renderCalificaciones(){
             <td>${esc(e.nombre)}</td>
             ${acts.map(celdaAct).join('')}
             ${rubrosCalif().map(r=>{
-              let td = `<td>${cell(r.key)}${r.tarea?selectorEstado(r.key):(r.key==='examen'?selectorExamen():'')}</td>`;
+              let td = `<td>${cell(r.key)}${r.tarea?selectorEstado(r.key):(r.conRecuperacion?selectorEstadoExamen(e.id,asignatura,periodo,r.key,e.grado,puedeEditar):'')}</td>`;
               if(r.conRecuperacion){
                 const base = getComp(e.id, asignatura, periodo, r.key);
                 const rec = getComp(e.id, asignatura, periodo, claveRecuperacion(r.key));
@@ -19905,9 +20207,9 @@ function renderCalificaciones(){
                 const usada = notaRubro(e.id, asignatura, periodo, r);
                 const ganaE = rec2!==undefined && usada===rec2 && (base===undefined || rec2>base) && (rec===undefined || rec2>rec);
                 const gana = !ganaE && rec!==undefined && usada===rec && (base===undefined || rec>base);
-                td += `<td>${cell(claveRecuperacion(r.key))}
+                td += `<td>${cell(claveRecuperacion(r.key))}${selectorEstadoExamen(e.id,asignatura,periodo,claveRecuperacion(r.key),e.grado,puedeEditar)}
                   ${gana?'<span class="pill pill-primary" style="margin-top:4px;display:inline-block;">Cuenta esta</span>':''}</td>
-                  <td>${cell(claveRecExtra(r.key))}
+                  <td>${cell(claveRecExtra(r.key))}${selectorEstadoExamen(e.id,asignatura,periodo,claveRecExtra(r.key),e.grado,puedeEditar)}
                   ${ganaE?'<span class="pill pill-primary" style="margin-top:4px;display:inline-block;">Cuenta esta</span>':''}</td>`;
               }
               return td;
@@ -19950,10 +20252,10 @@ function renderCalifMovil(c){
   acts.forEach(a=>cols.push({comp:'act:'+a.id, t:etiquetaCorta(a.id)||a.nombre, nom:a.nombre, estado:true, id:a.id, esAct:true}));
   rubrosCalif().forEach(r=>{
     const nom = getNombreRubro(grado, asignatura, r.key, periodo);
-    cols.push({comp:r.key, t:etiquetaCorta(r.key)||nom, nom, estado:!!r.tarea, exEstado:r.key==='examen', id:r.key, peso:Math.round(r.peso*100)});
+    cols.push({comp:r.key, t:etiquetaCorta(r.key)||nom, nom, estado:!!r.tarea, exEstado:!!r.conRecuperacion, id:r.key, peso:Math.round(r.peso*100)});
     if(r.conRecuperacion){
-      cols.push({comp:claveRecuperacion(r.key), t:'Recup. '+(etiquetaCorta(r.key)||nom), nom:'Recuperación de '+nom, estado:false});
-      cols.push({comp:claveRecExtra(r.key), t:'Recup. extraord.', nom:'Recuperación extraordinaria de '+nom, estado:false});
+      cols.push({comp:claveRecuperacion(r.key), t:'Recup. '+(etiquetaCorta(r.key)||nom), nom:'Recuperación de '+nom, estado:false, exEstado:true, id:claveRecuperacion(r.key)});
+      cols.push({comp:claveRecExtra(r.key), t:'Recup. extraord.', nom:'Recuperación extraordinaria de '+nom, estado:false, exEstado:true, id:claveRecExtra(r.key)});
     }
   });
   const tabs = `<div class="cm-tabs"><div class="${tab==='col'?'on':''}" onclick="setPref('califMovTab','col')">Por actividad</div><div class="${tab==='prom'?'on':''}" onclick="setPref('califMovTab','prom')">Promedios</div></div>`;
@@ -20004,13 +20306,8 @@ function renderCalifMovil(c){
              <option value="no" ${st==='no'?'selected':''}>No entregada</option></select></div>`
         : (st?`<div class="cm-estado"><span class="pill ${ESTADOS[st].pill}">${ESTADOS[st].nombre}</span></div>`:'');
     }else if(col.exEstado){
-      const st = getEstado(e.id, asignatura, periodo, col.id);
-      const autoV = !st && col.id==='examen' && examenAutoVencido(e.id, asignatura, periodo, e.grado);
-      estado = puedeEditar
-        ? `<div class="cm-estado"><select class="estado-sel estado-${st?'no':'vacio'}" onchange="setEstado('${e.id}','${asignatura}',${periodo},'${col.id}',this.value)">
-             <option value="">${autoV?'No realizado':'Estado…'}</option>
-             <option value="norealizado" ${st==='norealizado'?'selected':''}>No realizado</option></select></div>`
-        : (st?`<div class="cm-estado"><span class="pill pill-rojo">No realizado</span></div>`:'');
+      const sx = selectorEstadoExamen(e.id, asignatura, periodo, col.id, e.grado, puedeEditar);
+      estado = sx ? '<div class="cm-estado">'+sx+'</div>' : '';
     }
     return `<div class="cm-row" style="flex-wrap:wrap;"><span class="cm-n">${i+1}. ${esc(e.nombre)}</span><span style="display:flex;gap:6px;align-items:center;">${input}${btnObs}</span>${estado?`<div style="flex-basis:100%;">${estado}</div>`:''}</div>`;
   }).join('');
@@ -20585,7 +20882,7 @@ function descargarMatriz(grado){
   '<div style="flex:1; text-align:center;">' +
   '<p class="colegio">' + q((aj.nombreColegio||'Centro Escolar').toUpperCase()) + '</p>' +
   '<p class="sub">AÑO ESCOLAR ' + q(aj.anio||'') + '</p>' +
-  '<p class="titu">Notas por aula &middot; ' + q(grado) + '</p></div>' +
+  '<p class="titu">Notas por aula y estudiante &middot; ' + q(grado) + '</p></div>' +
   (aj.logo?'<span style="width:52px;"></span>':'') +
   '</div></td></tr><tr>' + cabezas1 + '</tr>' + (cabezas2 ? '<tr>' + cabezas2 + '</tr>' : '') +
   '</thead><tbody>' + filas + '</tbody></table></div>' +
@@ -20743,6 +21040,10 @@ async function updateComp_(estId, asigId, periodo, comp, value){
   bitNotaCambio(estId, asigId, periodo, comp, v);
   const _regAntes = getComp(estId, asigId, periodo, comp), _regT = new Date().toISOString();
   setComp(estId, asigId, periodo, comp, v); // se refleja en pantalla de inmediato
+  /* Notas de examen/recuperación/extraordinaria: si ya no es 10, el estado vuelve a ser "Realizado" automático (se borra uno viejo) */
+  const ekEx = estId+'|'+asigId+'|'+periodo+'|'+comp;
+  const limpiaEstadoEx = v!==null && v!==10 && compsExamen().indexOf(comp)>=0 && !!(DB.estados && DB.estados[ekEx]);
+  if(limpiaEstadoEx) delete DB.estados[ekEx];
   // Si la nota queda arriba de 70 y esa entrega tiene selector de estado
   // (una Actividad, o un rubro marcado "Con fecha") y todavía no se había
   // elegido ningún estado, se marca "Entregada" al instante, en el mismo
@@ -20773,6 +21074,7 @@ async function updateComp_(estId, asigId, periodo, comp, value){
     doc.notasTs = doc.notasTs || {}; doc.notasTs[key] = hoyISO();
     regNotaAdd(doc, _regT, estId, asigId, periodo, comp, v, _regAntes);
     if(comp==='examen' && v!==null) crMarcarFechaExamen(estId, asigId, periodo, doc);
+    if(limpiaEstadoEx && doc.estados) delete doc.estados[ekEx];
     if(autoEntregada){
       if(!doc.estados) doc.estados = {};
       if(!doc.estados[ek]) doc.estados[ek] = 'entregada';
@@ -20785,13 +21087,185 @@ async function updateComp_(estId, asigId, periodo, comp, value){
 }
 
 /* ============================= MATRIZ POR AULA ============================= */
+/* ============================= NOTAS POR AULA Y ESTUDIANTE ============================= */
+const NE_COLOR_AZUL = '#14284B', NE_COLOR_ROJO = '#C8102E';
+function neNota(v){ return (v===undefined||v===null||v===''||isNaN(v)) ? null : Number(v); }
+function neFmt(v){ return v===null ? '' : (Math.round(v*10)/10).toString(); }
+function neComentarioPropio(estId, p){ const d = ((DB.boletaDatos||{})[estId]||{}).comNotas || {}; return String(d[p] || ''); }
+function neGuardarComentario(estId, p){
+  const el = document.getElementById('ne_com');
+  if(!el) return;
+  const t = el.value.trim();
+  commit(doc=>{
+    doc.boletaDatos = doc.boletaDatos || {};
+    const e = doc.boletaDatos[estId] = doc.boletaDatos[estId] || {};
+    e.comNotas = e.comNotas || {};
+    if(t) e.comNotas[p] = t; else delete e.comNotas[p];
+  });
+  showToast('Comentario guardado.');
+  render();
+}
+/* Tabla: tareas usadas + rubros (con recuperación) + nota del período */
+function neTabla(estId, grado, p){
+  const asigs = asignaturasVisibles(grado);
+  let nAct = 0;
+  asigs.forEach(a=>{
+    getActividades(grado, a.id, p).forEach((ac,i)=>{ if(neNota(getComp(estId, a.id, p, 'act:'+ac.id))!==null || getEstado(estId, a.id, p, ac.id)) nAct = Math.max(nAct, i+1); });
+  });
+  const cols = [];
+  for(let i=1;i<=nAct;i++) cols.push({tipo:'act', n:i, t:'T '+i});
+  let hayRec = false;
+  rubrosCalif().forEach(r=>{
+    cols.push({tipo:'rub', key:r.key, t: etiquetaCorta(r.key) || r.nombre});
+    if(r.conRecuperacion){ hayRec = true; }
+  });
+  const rubRec = rubrosCalif().filter(r=>r.conRecuperacion);
+  if(hayRec){ cols.push({tipo:'rec', t:'Recup.'}); cols.push({tipo:'rec2', t:'Extraord.'}); }
+  const filas = asigs.map(a=>{
+    const acts = getActividades(grado, a.id, p);
+    const celdas = cols.map(c=>{
+      let v = null, nr = false;
+      if(c.tipo==='act'){ const ac = acts[c.n-1]; v = ac ? neNota(getComp(estId, a.id, p, 'act:'+ac.id)) : null; }
+      else if(c.tipo==='rub'){ v = neNota(getComp(estId, a.id, p, c.key)); if(v===10 && getEstado(estId, a.id, p, c.key)==='norealizado') nr = true; }
+      else{
+        const suf = c.tipo==='rec' ? claveRecuperacion : claveRecExtra;
+        rubRec.forEach(r=>{ const k = suf(r.key); const x = neNota(getComp(estId, a.id, p, k)); if(x!==null){ v = x; if(x===10 && getEstado(estId, a.id, p, k)==='norealizado') nr = true; } });
+      }
+      if(nr) return '<td class="bad" title="No realizó">No realizó</td>';
+      return '<td'+(v!==null && v<70?' class="bad"':'')+'>'+neFmt(v)+'</td>';
+    }).join('');
+    const pi = periodInfo(estId, a.id, p, grado).valor;
+    const pv = pi===null ? null : pi;
+    return '<tr><td class="mt">'+dosLineasTexto(a.nombre)+'</td>'+celdas+'<td class="pr'+(pv!==null && pv<70?' bad':'')+'">'+neFmt(pv)+'</td></tr>';
+  }).join('');
+  return '<table class="ne-t"><thead><tr><th style="text-align:left">Materia</th>'+cols.map(c=>'<th>'+esc(c.t)+'</th>').join('')+'<th>Nota del período</th></tr></thead><tbody>'+filas+'</tbody></table>';
+}
+/* Comentarios de los docentes, sin nombre del docente */
+function neComentarios(estId, grado, p){
+  const out = [];
+  const completo = verGradoCompleto(grado);
+  const art = nom => (/^(las|los)\b/i.test(nom) ? 'En las' : (/(a|ción|sión|dad|tad)$/i.test(String(nom).trim().split(' ')[0]) ? 'En la' : 'En el'));
+  const armar = (articulo, titulo, desc, estadoTxt, obs)=>{
+    let s = articulo+' <b>'+esc(titulo)+'</b>';
+    if(estadoTxt) s += (desc ? ', que correspondía a '+esc(desc)+',' : '')+' '+estadoTxt+'.' + (obs ? ' Además se comentó: «'+esc(obs)+'».' : '');
+    else s += (desc ? ', que correspondía a '+esc(desc)+',' : '')+' se comentó: «'+esc(obs)+'».';
+    return s;
+  };
+  asignaturasVisibles(grado).forEach(a=>{
+    getActividades(grado, a.id, p).forEach((ac,i)=>{
+      const st = getEstado(estId, a.id, p, ac.id), obs = getObs(estId, a.id, p, 'act:'+ac.id).trim();
+      const txt = st==='incompleta' ? 'fue presentada <b>incompleta</b>' : (st==='tardia' ? 'fue entregada <b>tarde</b>' : (st==='no' ? '<b>no fue entregada</b>' : ''));
+      if(!txt && !obs) return;
+      const desc = /^Actividad \d+$/.test(String(ac.nombre||'')) ? '' : String(ac.nombre||'').trim();
+      out.push(armar('En la', 'Tarea '+(i+1)+' de '+a.nombre, desc, txt, obs));
+    });
+    rubrosCalif().forEach(r=>{
+      const claves = [{k:r.key, pre:''}];
+      if(r.conRecuperacion){ claves.push({k:claveRecuperacion(r.key), pre:'Recuperación del '}); claves.push({k:claveRecExtra(r.key), pre:'Recuperación extraordinaria del '}); }
+      claves.forEach(c=>{
+        const st = getEstado(estId, a.id, p, c.k), obs = getObs(estId, a.id, p, c.k).trim();
+        const txt = st==='incompleta' ? 'fue presentado <b>incompleto</b>' : (st==='tardia' ? 'fue entregado <b>tarde</b>' : (st==='no' ? '<b>no fue entregado</b>' : (st==='norealizado' ? '<b>no fue realizado</b>' : '')));
+        if(!txt && !obs) return;
+        const nom = getNombreRubro(grado, a.id, r.key, p);
+        const titulo = c.pre ? c.pre + nom.charAt(0).toLowerCase() + nom.slice(1) : nom;
+        const art2 = c.pre ? 'En la' : art(nom);
+        out.push(armar(art2, titulo+' de '+a.nombre, '', txt, obs));
+      });
+    });
+  });
+  if(completo){
+    const co = condObs(estId, p);
+    if(co) out.push('En <b>Conducta</b> se comentó: «'+esc(co)+'».');
+  }
+  return out;
+}
+function renderNotasEstudiante(grado, gradosVisibles){
+  const completo = verGradoCompleto(grado);
+  const vis = periodosBoleta();
+  let p = Number(getPref('matrizPeriodo', 1)); if(vis.indexOf(p)<0) p = vis[0];
+  const estudiantes = ordenarEstudiantes(DB.estudiantes.filter(e=>e.grado===grado), getPref('ordenEst','apellidos'));
+  let estId = getPref('matrizEst','');
+  if(!estudiantes.some(e=>e.id===estId)) estId = estudiantes[0] ? estudiantes[0].id : '';
+  const est = estudiantes.find(e=>e.id===estId);
+  const filtros = `<div class="filters">
+    <div class="field"><label>Aula</label><select class="grado-select" onchange="setPref('matrizGrado', this.value)">${gradosVisibles.map(g=>`<option value="${esc(g)}" ${grado===g?'selected':''}>${esc(g)}</option>`).join('')}</select></div>
+    <div class="field"><label>Período</label><select onchange="setPref('matrizPeriodo', Number(this.value))">${[1,2,3,4].filter(n=>vis.indexOf(n)>=0).map(n=>`<option value="${n}" ${p===n?'selected':''}>${ROMANOS[n-1]} período</option>`).join('')}</select></div>
+    <div class="field"><label>Estudiante</label><select onchange="setPref('matrizEst', this.value)">${estudiantes.map(e=>`<option value="${esc(e.id)}" ${e.id===estId?'selected':''}>${esc(nombreCompleto(e.nombres, e.apellidos) || e.nombre)}</option>`).join('')}</select></div>
+  </div>`;
+  if(!est) return filtros + '<div class="card"><p class="empty">No hay estudiantes en esta aula.</p></div>';
+  const cond = completo ? condPromedio(estId, p) : null;
+  const coms = neComentarios(estId, grado, p);
+  const propio = neComentarioPropio(estId, p);
+  return filtros + `<style>
+    .ne-t{width:100%;border-collapse:collapse;font-size:13px}.ne-t th{background:${NE_COLOR_AZUL};color:#fff;padding:7px 6px;font-size:11.5px}
+    .ne-t td{padding:7px 6px;text-align:center;border-bottom:1px solid var(--line)}.ne-t td.mt{text-align:left;font-weight:700;color:${NE_COLOR_AZUL};line-height:1.25}
+    .ne-t td.bad{color:${NE_COLOR_ROJO};font-weight:700}.ne-t td.pr{background:#fbe6ea;color:${NE_COLOR_AZUL};font-weight:700}.ne-t td.pr.bad{color:${NE_COLOR_ROJO}}
+    .ne-cond{display:inline-block;margin:12px 0 4px;padding:8px 14px;border-radius:20px;background:#eef1f7;color:${NE_COLOR_AZUL};font-weight:700}.ne-cond b{color:${NE_COLOR_ROJO}}
+    .ne-lst{margin:6px 0 0;padding:0;list-style:none}.ne-lst li{padding:8px 12px;margin:6px 0;border-left:4px solid ${NE_COLOR_ROJO};background:#f5f7fb;border-radius:6px;font-size:13.5px;line-height:1.45;color:#1d2b4a}
+  </style>
+  <div class="card">
+    <p class="card-title">${esc(nombreCompleto(est.nombres, est.apellidos) || est.nombre)} <span class="pill pill-muted">${esc(grado)} · ${ROMANOS[p-1]} período</span>
+      <button class="btn btn-sm" onclick="descargarNotasEstudiante('${esc(estId)}', ${p})">Descargar en PDF</button></p>
+    <div class="table-wrap">${neTabla(estId, grado, p)}</div>
+    ${cond!==null ? `<div class="ne-cond">Conducta del período: <b>${neFmt(Math.round(cond*10)/10)}</b></div>` : ''}
+    <p class="card-title" style="margin-top:14px">Comentarios de los docentes</p>
+    ${coms.length ? '<ul class="ne-lst">'+coms.map(c=>'<li>'+c+'</li>').join('')+'</ul>' : '<p class="nota-chica">Todavía no hay comentarios en este período.</p>'}
+    <p class="card-title" style="margin-top:16px">Tu comentario</p>
+    <div class="field"><textarea id="ne_com" rows="3" placeholder="Escribe aquí un comentario sobre este estudiante…">${esc(propio)}</textarea></div>
+    <div class="btn-row"><button class="btn btn-primary btn-sm" onclick="neGuardarComentario('${esc(estId)}', ${p})">Guardar comentario</button></div>
+  </div>`;
+}
+function descargarNotasEstudiante(estId, p){
+  const est = DB.estudiantes.find(e=>e.id===estId); if(!est) return;
+  const grado = est.grado, aj = DB.ajustes || {};
+  const q = t => String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const N = NE_COLOR_AZUL, R = NE_COLOR_ROJO;
+  const completo = verGradoCompleto(grado);
+  const cond = completo ? condPromedio(estId, p) : null;
+  const coms = neComentarios(estId, grado, p);
+  const propio = neComentarioPropio(estId, p).trim();
+  const hoy = new Date().toLocaleDateString('es-SV', {day:'numeric', month:'long', year:'numeric'});
+  const nombre = (nombreCompleto(est.nombres, est.apellidos) || est.nombre);
+  const cierre = '<' + '/script>';
+  const html = '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>'+q('NOTAS '+nombre.toUpperCase()+' '+grado.toUpperCase()+' PERIODO '+ROMANOS[p-1])+'</title><style>'+
+  '@page{ size: letter portrait; margin:0; } *{ box-sizing:border-box; -webkit-print-color-adjust:exact; print-color-adjust:exact; }'+
+  'body{ margin:0; font-family:Arial,Helvetica,sans-serif; color:#1d2b4a; background:#e9edf4; }'+
+  '@media screen{ .pg{ margin:18px auto; box-shadow:0 6px 22px rgba(20,40,75,.25); } }'+
+  '.pg{ width:8.5in; min-height:11in; background:#fff; display:flex; flex-direction:column; }'+
+  '.enc{ position:relative; height:112px; background:'+N+'; border-bottom:6px solid '+R+'; flex:none; }'+
+  '.lg{ position:absolute; left:40px; top:15px; width:80px; height:80px; border-radius:50%; background:#fff; object-fit:contain; }'+
+  '.et{ position:absolute; left:140px; top:0; bottom:0; right:230px; display:flex; align-items:center; color:#fff; font-weight:bold; font-size:16px; line-height:1.25; }'+
+  '.tag{ position:absolute; right:0; top:34px; background:'+R+'; color:#fff; font-weight:bold; font-size:13px; padding:10px 18px 10px 28px; clip-path:polygon(14px 0,100% 0,100% 100%,0 100%); }'+
+  '.cu{ flex:1; padding:20px 40px; } h2{ color:'+N+'; font-size:21px; margin:0 0 10px; }'+
+  '.dt{ display:flex; gap:10px; margin-bottom:14px; } .ch{ background:#eef1f7; border:1px solid #cfd8ea; border-radius:14px; padding:5px 12px; font-size:13px; } .ch b{ color:'+R+'; }'+
+  '.ne-t{ width:100%; border-collapse:collapse; font-size:12px; } .ne-t th{ background:'+N+'; color:#fff; padding:6px 4px; font-size:11px; }'+
+  '.ne-t td{ padding:6px 4px; text-align:center; border-bottom:1px solid #e3e9f3; } .ne-t tr:nth-child(even) td{ background:#f7f9fc; } .ne-t td.mt{ text-align:left; font-weight:bold; color:'+N+'; line-height:1.25; }'+
+  '.ne-t td.bad{ color:'+R+'; font-weight:bold; } .ne-t td.pr{ background:#fbe6ea !important; font-weight:bold; color:'+N+'; } .ne-t td.pr.bad{ color:'+R+'; }'+
+  '.cond{ display:inline-block; margin:14px 0 4px; padding:8px 14px; border-radius:20px; background:#eef1f7; font-weight:bold; color:'+N+'; } .cond b{ color:'+R+'; }'+
+  'h3{ display:table; color:#fff; background:'+N+'; border-radius:14px; padding:4px 14px; font-size:13px; margin:16px 0 6px; }'+
+  'ul{ margin:6px 0 0; padding:0; list-style:none; } li{ padding:8px 12px; margin:6px 0; border-left:4px solid '+R+'; background:#f5f7fb; border-radius:6px; font-size:13px; line-height:1.45; page-break-inside:avoid; }'+
+  '.pie{ flex:none; background:'+N+'; border-top:5px solid '+R+'; color:#fff; font-size:11px; display:flex; justify-content:space-between; padding:16px 40px; }'+
+  '</style></head><body><div class="pg"><div class="enc">'+(aj.logo?'<img class="lg" src="'+aj.logo+'">':'')+
+  '<div class="et">'+q((aj.nombreColegio||'Centro Escolar').toUpperCase())+'</div><div class="tag">NOTAS DEL ESTUDIANTE</div></div>'+
+  '<div class="cu"><h2>'+q(nombre)+'</h2><div class="dt"><span class="ch"><b>Aula</b> '+q(grado)+'</span><span class="ch"><b>Período</b> '+ROMANOS[p-1]+'</span><span class="ch"><b>Año escolar</b> '+q(aj.anio||'')+'</span></div>'+
+  neTabla(estId, grado, p)+
+  (cond!==null ? '<div class="cond">Conducta del período: <b>'+neFmt(Math.round(cond*10)/10)+'</b></div>' : '')+
+  ((coms.length||propio) ? '<h3>Comentarios</h3><ul>'+coms.map(c=>'<li>'+c+'</li>').join('')+(propio?'<li><b>Comentario:</b> '+q(propio)+'</li>':'')+'</ul>' : '')+
+  '</div><div class="pie"><span>Miss Brenda Gómez · Generado el '+q(hoy)+'</span><span>'+q(grado)+' · '+ROMANOS[p-1]+' período</span></div></div>'+
+  '<script>window.onload=function(){setTimeout(function(){window.print();},350);};'+cierre+'</body></html>';
+  const v = window.open('', '_blank');
+  if(!v){ showToast('El navegador bloqueó la ventana emergente. Permítela e intenta de nuevo.'); return; }
+  v.document.write(html); v.document.close();
+  showToast('En el diálogo de impresión elige "Guardar como PDF".');
+}
 function renderMatriz(){
   const gradosVisibles = misGrados(currentUser);
   if(gradosVisibles.length===0){
-    return `<div class="page-head"><p class="page-eyebrow">Reportes</p><h1 class="page-title">Notas por aula</h1><p class="page-desc">No tienes aulas visibles todavía.</p></div>`;
+    return `<div class="page-head"><p class="page-eyebrow">Reportes</p><h1 class="page-title">Notas por aula y estudiante</h1><p class="page-desc">No tienes aulas visibles todavía.</p></div>`;
   }
   const grado = getPref('matrizGrado','') && gradosVisibles.includes(getPref('matrizGrado','')) ? getPref('matrizGrado','') : gradosVisibles[0];
   const vista = getPref('matrizVista','periodos');
+  const modo = getPref('matrizModo','aula');
   const asigs = asignaturasVisibles(grado);
   const completo = verGradoCompleto(grado);
   const estudiantes = ordenarEstudiantes(DB.estudiantes.filter(e=>e.grado===grado), getPref('ordenEst','apellidos'));
@@ -20809,7 +21283,7 @@ function renderMatriz(){
         <tr>
           <th rowspan="2" style="vertical-align:bottom;">N°</th>
           <th rowspan="2" style="vertical-align:bottom;">Estudiante</th>
-          ${asigs.map(a=>`<th colspan="5" class="col-materia">${esc(a.nombre)}</th>`).join('')}
+          ${asigs.map(a=>`<th colspan="5" class="col-materia">${dosLineasTexto(a.nombre)}</th>`).join('')}
           ${completo?`<th rowspan="2" style="vertical-align:bottom;">PROMEDIO<br>GLOBAL</th>`:''}
         </tr>
         <tr>
@@ -20842,7 +21316,7 @@ function renderMatriz(){
     <table>
       <thead><tr>
         <th style="width:48px;">N°</th><th>Estudiante</th>
-        ${asigs.map(a=>`<th>${esc(a.nombre)}</th>`).join('')}
+        ${asigs.map(a=>`<th>${dosLineasTexto(a.nombre)}</th>`).join('')}
         ${completo?`<th>PROMEDIO GLOBAL</th>`:''}
       </tr></thead>
       <tbody>
@@ -20863,10 +21337,15 @@ function renderMatriz(){
   return `
   <div class="page-head">
     <p class="page-eyebrow">Reportes</p>
-    <h1 class="page-title">Notas por aula</h1>
-    <p class="page-desc">Notas de cada período por materia y promedio final de cada materia${completo?', además del promedio global del estudiante':''}.</p>
+    <h1 class="page-title">Notas por aula y estudiante</h1>
+    <p class="page-desc">${modo==='estudiante' ? 'Elige el período y mira las notas de cada estudiante, con la conducta y los comentarios de los docentes.' : 'Notas de cada período por materia y promedio final de cada materia'+(completo?', además del promedio global del estudiante':'')+'.'}</p>
   </div>
-  <div class="filters">
+  <div style="margin-bottom:12px;">
+    <button class="btn btn-sm ${modo==='aula'?'btn-primary':''}" onclick="setPref('matrizModo','aula')">Por aula</button>
+    <button class="btn btn-sm ${modo==='estudiante'?'btn-primary':''}" onclick="setPref('matrizModo','estudiante')">Por estudiante</button>
+  </div>
+  ${modo==='estudiante' ? renderNotasEstudiante(grado, gradosVisibles) : ''}
+  ${modo==='estudiante' ? '' : `<div class="filters">
     <div class="field">
       <label>Aula</label>
       <select class="grado-select" onchange="setPref('matrizGrado', this.value)">
@@ -20895,7 +21374,7 @@ function renderMatriz(){
     <div class="table-wrap">${tabla}</div>
     <p class="nota-chica">La marca <b>parcial</b> señala que todavía faltan notas por cargar; el valor mostrado es el promedio de lo calificado hasta ahora.
     ${!completo?'<br>Ves únicamente las materias que impartes en esta aula. El promedio global del estudiante lo consultan Dirección y el orientador(a) del grado.':''}</p>
-  </div>`;
+  </div>`}`;
 }
 /* ============================= INICIO ============================= */
 (async function init(){
