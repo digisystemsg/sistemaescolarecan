@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-16-1150">
+<meta name="app-version" content="2026-12-16-1215">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1221,7 +1221,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-16-1150';
+const APP_VERSION = '2026-12-16-1215';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -5919,9 +5919,9 @@ function avListaHTML(){
   return `<label style="display:flex;gap:8px;align-items:center;font-weight:700;padding:4px 0;"><input type="checkbox" ${todos?'checked':''} onchange="avTodos(this.checked)"> Marcar a todos (${c.length})</label>` +
     c.map(d=>`<label style="display:flex;gap:8px;align-items:center;padding:3px 0;"><input type="checkbox" ${_avSel[d.id]?'checked':''} onchange="avMarcar('${esc(d.id)}',this.checked)"> ${esc(d.nombre)}</label>`).join('');
 }
-function avMarcar(id,v){ if(v) _avSel[id]=true; else delete _avSel[id]; const l=document.getElementById('av_lista'); if(l) l.innerHTML = avListaHTML(); }
-function avTodos(v){ conectadosAhora().forEach(d=>{ if(v) _avSel[d.id]=true; else delete _avSel[d.id]; }); const l=document.getElementById('av_lista'); if(l) l.innerHTML = avListaHTML(); }
-setInterval(()=>{ const l=document.getElementById('av_lista'); if(l && !document.hidden) l.innerHTML = avListaHTML(); }, 8000);
+function avMarcar(id,v){ if(v) _avSel[id]=true; else delete _avSel[id]; const l=document.getElementById('av_lista'); if(l) l.innerHTML = avListaHTML(); const l2=document.getElementById('av_pop_lista'); if(l2) l2.innerHTML = avListaHTML(); }
+function avTodos(v){ conectadosAhora().forEach(d=>{ if(v) _avSel[d.id]=true; else delete _avSel[d.id]; }); const l=document.getElementById('av_lista'); if(l) l.innerHTML = avListaHTML(); const l2=document.getElementById('av_pop_lista'); if(l2) l2.innerHTML = avListaHTML(); }
+setInterval(()=>{ if(document.hidden) return; const l=document.getElementById('av_lista'); if(l) l.innerHTML = avListaHTML(); const l2=document.getElementById('av_pop_lista'); if(l2) l2.innerHTML = avListaHTML(); }, 8000);
 /* Presencia: cada minuto cada persona conectada se anota (el servidor pone la hora) para saber quién está conectado ahora */
 let _ultLatido = 0;
 function latirPresencia(){
@@ -6067,9 +6067,9 @@ function renderEnviarAviso(){
     ${ult.length?`<div style="margin-top:12px;font-size:13.5px;color:var(--muted);"><b>Últimos enviados:</b><ul style="margin:6px 0 0;padding-left:20px;">${ult.map(a=>`<li>a ${esc(para(a))}: ${esc(a.texto.length>70?a.texto.slice(0,70)+'…':a.texto)} <button class="icon-btn" onclick="abrirAvisoPorId('${esc(a.id)}')">💬 Abrir conversación${(a.respuestas||[]).length?' ('+(a.respuestas||[]).length+')':''}</button></li>`).join('')}</ul></div>`:''}
   </div>`;
 }
-function enviarAviso(){
+function enviarAviso(idTxt){
   if(!puedeEnviarAviso()) return;
-  const t = document.getElementById('av_texto');
+  const t = document.getElementById(typeof idTxt==='string' ? idTxt : 'av_texto');
   const texto = (t && t.value || '').trim().slice(0,300);
   if(!texto){ showToast('Escribe el mensaje primero.'); return; }
   const vivos = conectadosAhora().map(d=>d.id);
@@ -6084,7 +6084,7 @@ function enviarAviso(){
   });
   avisoMarcarVisto(id); avisoMarcarN(id, 1);
   if(t) t.value = '';
-  _avSel = {};
+  _avSel = {}; avisoPopoverCerrar();
   showToast(para.length===1 ? 'Mensaje enviado.' : 'Mensaje enviado a '+para.length+' personas.');
   render();
   try{ avisoBotonFlotante(); }catch(e){}
@@ -6302,23 +6302,30 @@ function avisoBotonFlotante(){
   const sin = lista.reduce((n,x)=>n+avisoSinLeer(x),0);
   b.innerHTML = AV_ICONO + (sin ? '<span style="position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:#D0393E;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px;">'+sin+'</span>' : '');
   b.onclick = ()=>{
-    const L = avisosConversaciones();
-    if(!L.length){
-      if(document.getElementById('av_pop')){ avisoPopoverCerrar(); return; }
-      const o0 = document.createElement('div'); o0.id = 'av_pop';
-      o0.style.cssText = 'position:fixed;right:16px;bottom:80px;z-index:9001;background:#fff;border:1px solid #C9D3E8;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.28);padding:12px 14px;max-width:min(300px,calc(100vw - 32px));font-size:13.5px;color:#14284B;';
-      o0.textContent = 'No tienes conversaciones activas ahora.'; document.body.appendChild(o0); setTimeout(avisoPopoverCerrar, 3500); return;
-    }
-    if(L.length===1){ avisoPopoverCerrar(); abrirAvisoPorId(L[0].id); return; }
     if(document.getElementById('av_pop')){ avisoPopoverCerrar(); return; }
     const o = document.createElement('div'); o.id = 'av_pop';
-    o.style.cssText = 'position:fixed;right:16px;bottom:80px;z-index:9001;background:#fff;border:1px solid #C9D3E8;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.28);padding:8px;max-width:min(320px,calc(100vw - 32px));';
-    o.innerHTML = '<div style="font-size:12px;font-weight:700;color:#4d5a75;padding:4px 8px;">Conversaciones</div>' + L.map(x=>{
-      const nom = avisoParticipantesNombres(x).filter(n=>n!=='Tú').join(', ') || 'Conversación'; const n = avisoSinLeer(x);
-      return '<button type="button" class="btn" style="display:block;width:100%;text-align:left;margin:4px 0;" onclick="avisoPopoverCerrar(); abrirAvisoPorId(\''+esc(x.id)+'\')">💬 '+esc(nom)+(n?' <b style="color:#D0393E">('+n+')</b>':'')+'</button>';
-    }).join('');
+    o.style.cssText = 'position:fixed;right:16px;bottom:80px;z-index:9001;background:#fff;border:1px solid #C9D3E8;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.28);padding:10px;width:min(320px,calc(100vw - 32px));max-height:70vh;overflow:auto;';
     document.body.appendChild(o);
+    avisoPopoverPintar();
   };
+}
+/* Contenido del icono 💬: conversaciones abiertas + personas conectadas para mandar un mensaje nuevo */
+function avisoPopoverPintar(){
+  const o = document.getElementById('av_pop'); if(!o) return;
+  const L = avisosConversaciones();
+  const conv = L.length ? '<div style="font-size:12px;font-weight:700;color:#4d5a75;padding:2px 4px;">Conversaciones</div>' + L.map(x=>{
+    const nom = avisoParticipantesNombres(x).filter(n=>n!=='Tú').join(', ') || 'Conversación'; const n = avisoSinLeer(x);
+    return '<button type="button" class="btn" style="display:block;width:100%;text-align:left;margin:4px 0;" onclick="avisoPopoverCerrar(); abrirAvisoPorId(\''+esc(x.id)+'\')">💬 '+esc(nom)+(n?' <b style="color:#D0393E">('+n+')</b>':'')+'</button>';
+  }).join('') : '<div style="font-size:13px;color:var(--muted);padding:2px 4px;">No tienes conversaciones activas ahora.</div>';
+  const nuevo = puedeEnviarAviso() ? `<div style="border-top:1px solid #E1E7F2;margin:8px 0 6px;"></div>
+    <div style="font-size:12px;font-weight:700;color:#4d5a75;padding:2px 4px;">Conectados ahora · mandar mensaje</div>
+    <div id="av_pop_lista" style="margin:4px 0 8px;font-size:14px;">${avListaHTML()}</div>
+    <textarea id="av_texto_pop" maxlength="300" rows="2" placeholder="Escribe el mensaje (máximo 300 letras)" style="width:100%;box-sizing:border-box;"></textarea>
+    <div style="display:flex;gap:8px;justify-content:space-between;margin-top:6px;">
+      <button type="button" class="btn" title="Emoticones" onclick="emojiPanel('av_texto_pop', this)" style="font-size:18px;padding:4px 10px;">😊</button>
+      <button class="btn btn-primary" onclick="enviarAviso('av_texto_pop')">Enviar mensaje</button>
+    </div>` : '';
+  o.innerHTML = conv + nuevo;
 }
 function avisosLimpiarDesconectados(){
   const caidos = DB.avisos.filter(x=>x && avisoEsParticipante(x, currentUser) && avisoDesconectado(x)).map(x=>x.id);
