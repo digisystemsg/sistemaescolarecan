@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-16-1630">
+<meta name="app-version" content="2026-12-17-1930">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1055,6 +1055,7 @@
     var u=null; try{ u=(typeof currentUser!=='undefined')?currentUser:null; }catch(e){}
     if(!u || !u.id) return;
     try{ if(typeof sesionEstudiante!=='undefined' && sesionEstudiante) return; }catch(e){}
+    try{ if(typeof verComoReal!=='undefined' && verComoReal) return; }catch(e){}
     var clave='ecan_msg_navidad_'+anio+'_'+u.id;
     try{ if(localStorage.getItem(clave)) { abierto=true; return; } }catch(e){ try{ if(sessionStorage.getItem(clave)){ abierto=true; return; } }catch(e2){} }
     abierto=true; mostrar(clave,u);
@@ -1114,6 +1115,8 @@ let sesionEstudianteCred = null;         // {usuario, claveHash} en memoria, par
    usa credenciales ni guarda nada; solo reutiliza las mismas pantallas de
    solo lectura con el estudiante que el docente elija (o uno de mentira). */
 let vistaEstudiantePreview = null;
+/* "Ver como": Mantenimiento mira la plataforma como la ve otra persona. Es solo de vista: nada se guarda ni se registra. */
+let verComoReal = null;   // {user, view, vs} de la cuenta real mientras se mira como otra persona
 function estudianteEnPantalla(){
   return vistaEstudiantePreview || (sesionEstudiante ? currentUser : null);
 }
@@ -1221,7 +1224,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-16-1630';
+const APP_VERSION = '2026-12-17-1930';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1428,7 +1431,8 @@ function guardarVistoEnDocente(campos){
   try{ commit(d=>{ const x=(d.docentes||[]).find(z=>z.id===id); if(x) Object.assign(x, campos); }); }catch(e){}
 }
 function revisarNovedades(){
-  if(!currentUser || sesionEstudiante || vistaEstudiantePreview) return;
+  if(verComoReal) return;
+  if(!currentUser || sesionEstudiante || vistaEstudiantePreview || verComoReal) return;
   if(_novUsuario !== currentUser.id){ _novUsuario = currentUser.id; _novedadesRevisadas = false; }
   if(_novedadesRevisadas) return;
   _novedadesRevisadas = true;
@@ -2115,6 +2119,7 @@ async function nubeLeerEstudiante(usuario, claveHash){
    sus credenciales y agrega una línea, sin que el estudiante reciba ni envíe
    nunca la base completa. */
 async function registrarEventoNube(usuario, claveHash, accion, detalle){
+  if(verComoReal) return;
   try{
     const url = getSyncUrl();
     await conLimite(fetch(url + '?v=' + VERSION_APP + '&accion=evento',
@@ -2126,6 +2131,7 @@ async function registrarEventoNube(usuario, claveHash, accion, detalle){
    sus credenciales y agrega el reporte, sin que la base completa —con los
    reportes de los demás— viaje nunca a su dispositivo. */
 async function enviarSoporteEstudiante(usuario, claveHash, titulo, descripcion, imagen){
+  if(verComoReal) throw new Error('Solo de vista.');
   const url = getSyncUrl();
   const r = await conLimite(fetch(url + '?v=' + VERSION_APP + '&accion=soporte',
     {method:'POST', redirect:'follow', headers:{'Content-Type':'text/plain;charset=utf-8'},
@@ -2137,6 +2143,7 @@ async function enviarSoporteEstudiante(usuario, claveHash, titulo, descripcion, 
   return true;
 }
 async function enviarMensajeNube(usuario, claveHash, paraId, paraNombre, texto, imagen){
+  if(verComoReal) throw new Error('Solo de vista.');
   const url = getSyncUrl();
   const r = await conLimite(fetch(url + '?v=' + VERSION_APP + '&accion=mensaje',
     {method:'POST', redirect:'follow', headers:{'Content-Type':'text/plain;charset=utf-8'},
@@ -2280,6 +2287,7 @@ async function leerCrudo(clave, compartido){
   return memoria[clave] || null;
 }
 async function escribirCrudo(clave, valor, compartido){
+  if(verComoReal) return false;
   if(motor === 'nube' && clave === DOC_KEY){
     await nubeEscribir(valor);
     try{ window.localStorage.setItem(DOC_KEY, valor); }catch(e){}  // copia local por si se cae la red
@@ -2780,6 +2788,7 @@ function commitPermitido(){
 function cambioAuto(f){ f._auto = true; return f; }
 function hayCambiosDePersona(){ return pendientes.some(m=>!m._auto); }
 function commit(mutador){
+  if(verComoReal){ if(!mutador._auto && Date.now() - (window._vcToast||0) > 1500){ window._vcToast = Date.now(); try{ showToast('👁 Estás viendo como otra persona: es solo de vista, no se puede cambiar nada.'); }catch(e){} setTimeout(()=>{ try{ render(); }catch(e){} }, 50); } return; }
   if(!commitPermitido()){ try{ showToast('Tu perfil es solo de vista: aquí no puedes cambiar ni agregar datos.'); }catch(e){} return; }
   if(commitBloqueadoPorPeriodo()) return;
   mutador(docActual());
@@ -2829,6 +2838,7 @@ function valorVerif(doc, n, k){
   return o[k] === undefined ? undefined : JSON.stringify(o[k]);
 }
 async function flush(){
+  if(verComoReal) return;
   if(guardando || pendientes.length===0) return;
   guardando = true;
   const lote = pendientes.slice();
@@ -3801,6 +3811,7 @@ function aplicarPeriodoSubido(){
 
 /* ============================= SESIÓN ============================= */
 async function guardarSesion(){
+  if(verComoReal) return;
   try{
     const datos = {userId: currentUser?currentUser.id:null, esEstudiante: sesionEstudiante, view: currentView};
     if(sesionEstudiante && sesionEstudianteCred){
@@ -4045,8 +4056,8 @@ function iniciarSync(){
   if(motor !== 'compartido' && motor !== 'nube') return;
   const refrescar = ()=>{ if(sesionEstudiante) actualizarDatosEstudiante(); else pullCambios(true); };
   let _ultRefresco = 0;
-  const refrescarSiToca = ()=>{ const gap = ahorroActivo() ? 120000 : 15000; if(Date.now()-_ultRefresco < gap-1000) return; _ultRefresco = Date.now(); refrescar(); };
-  syncTimer = setInterval(()=>{ if(currentUser && !document.hidden) refrescarSiToca(); }, 15000);
+  const refrescarSiToca = ()=>{ let conv = false; try{ conv = !sesionEstudiante && avisosConversaciones().length>0; }catch(e){} const gap = conv ? 6000 : (ahorroActivo() ? 120000 : 15000);   /* con una conversación abierta se revisa más seguido para que el mensaje llegue rápido */ if(Date.now()-_ultRefresco < gap-1000) return; _ultRefresco = Date.now(); refrescar(); };
+  syncTimer = setInterval(()=>{ if(currentUser && !document.hidden) refrescarSiToca(); }, 5000);
   document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && currentUser && Date.now()-_ultRefresco > 45000) { _ultRefresco = Date.now(); refrescar(); } });
 }
 /* El indicador de sincronización se mantiene oculto (solo un puntito) para
@@ -4694,6 +4705,97 @@ function cambiarVistaPropietaria(v){
   try{ localStorage.setItem(typeof PREFS_KEY!=='undefined'?PREFS_KEY:'__p', ''); }catch(e){}
   setPref('propVista', PREFS.propVista);
   currentView = 'panel'; render();
+}
+/* ---- Ver como otra persona (solo Mantenimiento) ---- */
+function puedeVerComo(){ return !!currentUser && !sesionEstudiante && !verComoReal && !vistaEstudiantePreview && puedeCambiarVista(currentUser) && !propEnVistaDocente(currentUser); }
+function verComoRol(d){
+  if(esRecepcion(d)) return 'Recepción';
+  if(esRegAcademico(d)) return 'Registro académico';
+  if(d.tipo==='admin') return domainLabel(d);
+  if(tieneAlcanceTotal(d)) return 'Acceso total';
+  const o = orientacionesDe(d);
+  if(o.length) return 'Docente · orientador de ' + o.join(', ');
+  return 'Docente';
+}
+function verComoAbrir(){
+  if(!puedeVerComo()) return;
+  let m = document.getElementById('vc_modal'); if(m) m.remove();
+  m = document.createElement('div'); m.id = 'vc_modal';
+  m.style.cssText = 'position:fixed;inset:0;z-index:9600;background:rgba(10,20,40,.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+  m.onclick = e=>{ if(e.target===m) verComoCerrar(); };
+  m.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:460px;width:100%;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.4);">
+    <div style="padding:16px 18px 8px;"><b style="font-size:17px;">👁 Ver como otra persona</b>
+      <p class="nota-chica" style="margin:6px 0 10px;">Elige a quién. Verás lo mismo que ella ve al entrar. Es solo de vista: no se guarda ni se cambia nada, y no queda nada en su Bitácora.</p>
+      <input id="vc_buscar" type="search" placeholder="Buscar por nombre…" oninput="verComoPintar(this.value)" style="width:100%;box-sizing:border-box;"></div>
+    <div id="vc_lista" style="overflow:auto;padding:0 12px 12px;"></div>
+    <div style="padding:10px 18px 14px;border-top:1px solid #E1E7F2;text-align:right;"><button class="btn" onclick="verComoCerrar()">Cancelar</button></div></div>`;
+  document.body.appendChild(m);
+  verComoPintar('');
+  setTimeout(()=>{ const i=document.getElementById('vc_buscar'); if(i) i.focus(); }, 50);
+}
+function verComoPintar(q){
+  const l = document.getElementById('vc_lista'); if(!l) return;
+  const t = String(q||'').trim().toLowerCase();
+  const lista = (DB.docentes||[]).filter(d=>d && !esPropietario(d) && d.id!==currentUser.id && (!t || (String(d.nombre||'')+' '+String(d.nombreDocente||'')).toLowerCase().includes(t)))
+    .sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||''),'es'));
+  l.innerHTML = lista.length ? lista.map(d=>`<button type="button" class="btn" style="display:block;width:100%;text-align:left;margin:4px 0;" onclick="verComoEntrar('${esc(d.id)}')"><b>${esc(d.nombre||'')}</b><br><span class="nota-chica" style="margin:0;">${esc(verComoRol(d))}</span></button>`).join('') : '<p class="nota-chica">No hay nadie con ese nombre.</p>';
+}
+function verComoCerrar(){ const m = document.getElementById('vc_modal'); if(m) m.remove(); }
+function verComoEntrar(id){
+  if(!puedeVerComo()) return;
+  const t = (DB.docentes||[]).find(d=>d.id===id); if(!t || esPropietario(t)) return;
+  if(pendientes.length>0){ try{ programarGuardado(0); }catch(e){} showToast('Se están guardando tus cambios. Inténtalo otra vez en unos segundos.'); return; }
+  verComoCerrar();
+  try{ sesCerrar(); }catch(e){}
+  if(pendientes.length>0){ showToast('Se están guardando tus cambios. Inténtalo otra vez en unos segundos.'); return; }
+  verComoReal = {user:currentUser, view:currentView, vs:viewState};
+  currentUser = t; currentView = 'panel'; viewState = {};
+  try{ document.getElementById('av_fab') && document.getElementById('av_fab').remove(); avisoPopoverCerrar(); }catch(e){}
+  render();
+}
+function verComoSalir(){
+  if(!verComoReal) return;
+  const r = verComoReal; verComoReal = null;
+  currentUser = (DB.docentes||[]).find(d=>d.id===r.user.id) || r.user;
+  currentView = r.view || 'panel'; viewState = {};
+  const b = document.getElementById('vc_bar'); if(b) b.remove();
+  const m = document.getElementById('vc_perm'); if(m) m.remove();
+  document.title = document.title;
+  try{ if(pendientes.length>0) programarGuardado(0); }catch(e){}
+  render();
+  try{ avisoBotonFlotante(); }catch(e){}
+}
+function verComoNivelTxt(u, id){
+  if(id==='asistencia'){ if(esRegAcademico(u)) return 'Solo ver'; return asisPuede() ? 'Puede editar' : 'Solo ver'; }
+  if(esRecepcion(u)) return 'Solo ver';
+  const n = nivelPanel(u, id);
+  if(n==='editar' || n==='editartodo') return 'Puede editar';
+  return 'Solo ver';
+}
+function verComoPermisos(){
+  if(!verComoReal) return;
+  let m = document.getElementById('vc_perm'); if(m){ m.remove(); return; }
+  const u = currentUser;
+  const nav = NAV_ITEMS.filter(n=>navAllowed(n.id) && !(n.id==='seguimiento' && !verSeguimientoTodos(u)));
+  m = document.createElement('div'); m.id = 'vc_perm';
+  m.style.cssText = 'position:fixed;inset:0;z-index:9600;background:rgba(10,20,40,.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+  m.onclick = e=>{ if(e.target===m) m.remove(); };
+  m.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:440px;width:100%;max-height:85vh;overflow:auto;padding:16px 18px;box-shadow:0 20px 60px rgba(0,0,0,.4);">
+    <b style="font-size:17px;">¿Qué puede hacer ${esc(u.nombre||'')}?</b>
+    <p class="nota-chica" style="margin:4px 0 10px;">${esc(verComoRol(u))}. Estos son los paneles que ve al entrar.</p>
+    ${nav.map(n=>{ const t = verComoNivelTxt(u, n.id); return `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #EEF1F7;font-size:14px;"><span>${esc(navLabel(n))}</span><b style="color:${t==='Puede editar'?'#14284B':'#7A869C'};white-space:nowrap;">${t}</b></div>`; }).join('')}
+    <p class="nota-chica" style="margin-top:10px;">Dentro de cada panel puede haber partes que solo ve (por ejemplo, aulas o materias que no son suyas). Tú aquí no puedes cambiar nada.</p>
+    <div style="text-align:right;margin-top:10px;"><button class="btn" onclick="document.getElementById('vc_perm').remove()">Cerrar</button></div></div>`;
+  document.body.appendChild(m);
+}
+function verComoBarra(){
+  let b = document.getElementById('vc_bar');
+  if(!verComoReal){ if(b) b.remove(); return; }
+  if(!b){ b = document.createElement('div'); b.id = 'vc_bar'; document.body.appendChild(b); }
+  b.style.cssText = 'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9500;background:#14284B;color:#fff;border-radius:999px;padding:8px 10px 8px 16px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;align-items:center;gap:10px;font-size:13.5px;max-width:calc(100vw - 24px);flex-wrap:wrap;justify-content:center;';
+  b.innerHTML = `<span>👁 Viendo como <b>${esc(currentUser.nombre||'')}</b> · ${esc(verComoRol(currentUser))} · <span style="color:#FFD36B;">solo de vista</span></span>
+    <button class="btn btn-sm" onclick="verComoPermisos()">¿Qué puede hacer?</button>
+    <button class="btn btn-sm" style="background:#C8102E;color:#fff;border-color:#C8102E;" onclick="verComoSalir()">Salir</button>`;
 }
 function nombreComoDocente(){
   const n = prompt('¿Con qué nombre te ven los demás cuando actúas como docente? (Ej.: Miss Brenda)', nombreDocenteVista(currentUser));
@@ -5540,6 +5642,7 @@ function renderRegistroTerminos(){
   </details>`;
 }
 function revisarTerminos(previa){
+  if(verComoReal) return;
   previa = (previa === true);
   if(!currentUser || sesionEstudiante || document.getElementById('terminos_live') || (!previa && terminosAceptados())) return;
   const nombreEsc = 'Escuela Cristiana Cristo a las Naciones (ECAN)';
@@ -5816,6 +5919,7 @@ function debeCambiarClave(u){
   return String(u.claveTexto||'').toLowerCase() === 'ecan';
 }
 function revisarCambioClave(previa){
+  if(verComoReal) return;
   previa = (previa === true);
   if(!currentUser || (!previa && !debeCambiarClave(currentUser))) return;
   if(document.getElementById('clave_obligada')) return;
@@ -5905,7 +6009,7 @@ function avisoMarcarVisto(id){
 }
 function puedeEnviarAviso(){ return !!currentUser && !sesionEstudiante; }
 let _avSel = {};
-const PRESENCIA_VIVA_MS = 330*1000;
+const PRESENCIA_VIVA_MS = 480*1000;
 function conectadosAhora(){
   const now = Date.now(), p = DB.presencia || {};
   return (DB.docentes||[]).filter(d=>d.id!==currentUser.id && (!esPropietario(d) || !isAdmin(currentUser)) && p[d.id] && Math.abs(now - p[d.id]) < PRESENCIA_VIVA_MS)
@@ -5926,7 +6030,9 @@ setInterval(()=>{ if(document.hidden) return; const l=document.getElementById('a
 let _ultLatido = 0;
 function latirPresencia(){
   if(Date.now() - _ultLatido < (ahorroActivo() ? 300000 : 180000) - 5000) return;   // cada latido sube toda la base: se hace poco
-  if(!currentUser || sesionEstudiante || vistaEstudiantePreview || document.hidden || (motor!=='compartido' && motor!=='nube')) return;
+  /* con la pestaña oculta (otra ventana encima) sigue contando como conectada si tocó algo en los últimos 10 min */
+  const oculta = document.hidden && !(_ses && Date.now() - _ses.ult < 10*60*1000);
+  if(!currentUser || sesionEstudiante || vistaEstudiantePreview || verComoReal || oculta || (motor!=='compartido' && motor!=='nube')) return;
   const id = currentUser.id;
   _ultLatido = Date.now();
   try{ const L = bitTomar(); commit(cambioAuto(d=>{ d.presencia = d.presencia || {}; d.presencia[id] = Date.now(); bitPoner(d, L); })); }catch(e){}
@@ -5940,10 +6046,12 @@ setTimeout(latirPresencia, 6000);
 const _paginaAbiertaEn = new Date().toISOString();
 let _forzTimer = null;
 function revisarForzarAct(){
+  if(verComoReal) return;
   const f = DB && DB.ajustes && DB.ajustes.forzarAct;
   if(!f || !f.t) return;
   let visto = ''; try{ visto = localStorage.getItem('ecan_force_seen') || ''; }catch(e){}
   if(f.t <= visto || f.t <= _paginaAbiertaEn) return;
+  if(Date.now() - new Date(f.t).getTime() > 30*60*1000) return;   // una marca vieja (de otro día) ya no fuerza nada
   let ult = null; try{ ult = JSON.parse(sessionStorage.getItem('ecan_forz_try')||'null'); }catch(e){}
   if(ult && ult.t === f.t && Date.now() - ult.n < 180000) return;   // evita recargas en bucle
   const ir = ()=>{
@@ -6082,6 +6190,7 @@ function enviarAviso(idTxt){
     for(let i=doc.avisos.length-1;i>=0;i--){ if(ahora - avisoUlt(doc.avisos[i]) > 3600*1000) doc.avisos.splice(i,1); }
     doc.avisos.push({id, deId: currentUser.id, deNombre: esPropietario(currentUser) ? 'Administración' : currentUser.nombre, para, texto, ts: ahora, leidos:{[currentUser.id]:1}});
   });
+  programarGuardado(0);   // el mensaje sale enseguida, aunque esté en una pantalla de "Guardar cambios"
   avisoMarcarVisto(id); avisoMarcarN(id, 1);
   if(t) t.value = '';
   _avSel = {}; avisoPopoverCerrar();
@@ -6197,6 +6306,7 @@ function avisoMsgsHTML(a){
 }
 function avisoBuscar(id){ return (DB.avisos||[]).find(x=>x && x.id===id); }
 function mostrarChatAviso(a, previa){
+  if(verComoReal && !previa) return;
   if(document.getElementById('aviso_live')) return;
   const d = document.createElement('div');
   d.id = 'aviso_live'; d._avId = previa ? null : a.id; d._avPrevia = !!previa; d._avN = -1;
@@ -6258,6 +6368,7 @@ function responderAviso(id, texto){
     x.leidos = x.leidos || {}; x.leidos[currentUser.id] = 1 + x.respuestas.length;
     if(x.escribe) x.escribe[currentUser.id] = 0;
   });
+  programarGuardado(0);   // la respuesta sale enseguida
   const y = avisoBuscar(id); if(y) avisoMarcarN(id, avisoMsgs(y).length);
   return true;
 }
@@ -6291,6 +6402,7 @@ function avisosConversaciones(){
 function avisoSinLeer(x){ return avisoMsgs(x).slice(avisoNVistos()[x.id]||0).filter(m=>m.deId!==currentUser.id).length; }
 function avisoPopoverCerrar(){ const o = document.getElementById('av_pop'); if(o) o.remove(); }
 function avisoBotonFlotante(){
+  if(verComoReal){ const f=document.getElementById('av_fab'); if(f) f.remove(); avisoPopoverCerrar(); return; }
   let b = document.getElementById('av_fab');
   const lista = avisosConversaciones();
   if(document.getElementById('aviso_live')){ if(b) b.remove(); avisoPopoverCerrar(); return; }   /* el icono queda siempre visible abajo a la derecha */
@@ -6307,6 +6419,8 @@ function avisoBotonFlotante(){
     o.style.cssText = 'position:fixed;right:16px;bottom:80px;z-index:9001;background:#fff;border:1px solid #C9D3E8;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.28);padding:10px;width:min(320px,calc(100vw - 32px));max-height:70vh;overflow:auto;';
     document.body.appendChild(o);
     avisoPopoverPintar();
+    try{ pullCambios(true); }catch(e){}
+    setTimeout(()=>{ const l2=document.getElementById('av_pop_lista'); if(l2) l2.innerHTML = avListaHTML(); }, 2500);
   };
 }
 /* Contenido del icono 💬: conversaciones abiertas + personas conectadas para mandar un mensaje nuevo */
@@ -6335,6 +6449,7 @@ function avisosLimpiarDesconectados(){
   avisoPopoverCerrar();
 }
 function revisarAvisos(){
+  if(verComoReal) return;
   if(document.getElementById('terminos_live')) return;
   if(!currentUser || sesionEstudiante || !Array.isArray(DB.avisos)) return;
   try{ avisosLimpiarDesconectados(); }catch(e){}
@@ -6399,6 +6514,7 @@ function render(){
     }
     app.innerHTML = sesionEstudiante ? renderLayoutEstudiante() : renderLayout();
     if(sesionEstudiante && currentView === 'credencial') cargarCredencialEstudianteEnPantalla();
+    try{ verComoBarra(); }catch(eV){}
     try{ actualizarBadgeApp(); }catch(eB){}
     try{ tablasATarjetas(); }catch(eT){}
     try{ bloquearCamposPeriodo(); }catch(eP){}
@@ -6843,6 +6959,7 @@ function renderAprobarBienvenidas(){
 function puedeGestionarCopias(){ return !!currentUser && !sesionEstudiante && puedeCambiarVista(currentUser) && !propEnVistaDocente(currentUser); }
 /* Se usa GET a propósito: si el Apps Script todavía es el viejo, solo devuelve datos y nunca guarda nada. */
 async function copiasLlamar(accion, extra){
+  if(verComoReal) throw new Error('Solo de vista.');
   const r = await conLimite(fetch(getSyncUrl() + '?v=' + VERSION_APP + '&accion=' + accion + (extra||'') + (TOKEN ? '&tk=' + encodeURIComponent(TOKEN) : '') + '&t=' + Date.now(), {method:'GET', redirect:'follow'}), 40000);
   if(!r.ok) throw new Error('HTTP ' + r.status);
   const d = JSON.parse(await r.text());
@@ -6971,7 +7088,7 @@ function leerVistos(){
 }
 function quienSoy(){ return currentUser ? currentUser.id : 'nadie'; }
 function debeMostrarMensaje(){
-  if(sesionEstudiante) return false;   // los estudiantes no ven el mensaje de bienvenida
+  if(sesionEstudiante || verComoReal) return false;   // los estudiantes no ven el mensaje de bienvenida; al mirar como otra persona tampoco
   const txt = mensajeBienvenidaDe(currentUser);
   if(!txt) return false;
   const sello = selloActual();
@@ -7017,6 +7134,7 @@ async function entrarComo(u){
   await pullCambios(true);
 }
 function doLogout(){
+  if(verComoReal){ verComoSalir(); return; }
   const u = currentUser;
   try{ sesCerrar(); }catch(e){}
   if(u && !sesionEstudiante && ((Array.isArray(DB.avisos) && DB.avisos.some(x=>x && avisoEsParticipante(x, u))) || _navBuf.length) && !doLogout._espera){
@@ -8272,6 +8390,7 @@ function renderLayout(){
             <button class="btn btn-sm ${propEnVistaDocente(currentUser)?'btn-primary':''}" style="flex:1;" onclick="cambiarVistaPropietaria('doc')">Docente</button>
           </div>
           ${propEnVistaDocente(currentUser)?`<button class="btn btn-sm" style="width:100%; margin-top:4px;" onclick="nombreComoDocente()">Mi nombre como docente</button>`:''}
+          ${puedeVerComo()?`<button class="btn btn-sm" style="width:100%; margin-top:4px;" onclick="verComoAbrir()">👁 Ver como otra persona</button>`:''}
         </div>` : ''}
         <p class="user-name" style="margin:0;">${esc(propEnVistaDocente(currentUser)?nombreDocenteVista(currentUser):currentUser.nombre)}</p>
         <p class="user-role" style="margin:0 0 10px;">${esc(domainLabel(currentUser))}</p>
@@ -8380,7 +8499,7 @@ function renderSucesos(){
 function sucFormulario(){
   const b = sucBorr();
   const grados = (DB.config && DB.config.grados) || [];
-  const ests = b.grado ? ordenarEstudiantes(DB.estudiantes.filter(e=>e.grado===b.grado), 'apellidos') : [];
+  const ests = b.grado ? ordenarEstudiantes(estudiantesDelGrado(b.grado, obsBoletaPeriodo()), 'apellidos') : [];
   const asigs = b.grado ? asignaturasDeGrado(b.grado) : [];
   return `<div class="card" style="border-radius:0 var(--radius) var(--radius) var(--radius); border-left:4px solid #6B4FA0;">
     <p class="card-title">Nuevo registro <span class="pill" style="background:#EFE9F8;color:#4B3380;">Suceso</span></p>
@@ -8427,7 +8546,7 @@ function sucCajaEst(){
 }
 function sucEstOpciones(filtro){
   const b = sucBorr();
-  const todos = b.grado ? ordenarEstudiantes(DB.estudiantes.filter(e=>e.grado===b.grado), 'apellidos') : [];
+  const todos = b.grado ? ordenarEstudiantes(estudiantesDelGrado(b.grado, obsBoletaPeriodo()), 'apellidos') : [];
   const palabras = sucNorm(filtro).split(/\s+/).filter(Boolean);
   const lista = todos.filter(e=>{ const n = sucNorm(sucNombreEst(e)); return palabras.every(w=>n.indexOf(w)>=0); });
   if(!lista.length) return '<div style="padding:10px 12px; color:var(--muted); font-size:13px;">Nadie en esta aula tiene ese nombre.</div>';
@@ -10300,6 +10419,7 @@ function segReabrir(tipo, id){
 }
 /* Deja constancia de quién abrió el reporte */
 function registrarVista(id){
+  if(verComoReal) return;
   if(!currentUser || sesionEstudiante) return;   // los estudiantes solo tienen su propia base parcial: nunca escriben sobre ella
   commit(doc=>{
     const r = (doc.reportes||[]).find(x=>x.id===id);
@@ -12465,6 +12585,7 @@ async function responderMensajeEstudiante(){
    movimientos para que el archivo no crezca sin control. */
 const BITACORA_MAX = 1200;
 function registrar(accion, detalle){
+  if(verComoReal) return;
   if(!currentUser) return;
   const linea = {
     ts: new Date().toISOString(),
@@ -12535,7 +12656,7 @@ function bitCorto(t, n){ t = String(t==null?'':t).replace(/\s+/g,' ').trim(); re
 /* Una línea de bitácora que se va completando: encabezado + lista de detalles (el mismo detalle se reemplaza por el último valor) */
 function bitDet(accion, clave, encabezado, itemKey, itemTxt){
   try{
-    if(!currentUser || sesionEstudiante || vistaEstudiantePreview) return;
+    if(!currentUser || sesionEstudiante || vistaEstudiantePreview || verComoReal) return;
     const k = currentUser.id+'|'+accion+'|'+clave;
     let b = _detBuf[k];
     if(!b){
@@ -12575,7 +12696,7 @@ function bitCtxCambio(){
   try{
     const id = currentView;
     if(id!=='calificaciones' && id!=='hojas') return;
-    if(!currentUser || sesionEstudiante || vistaEstudiantePreview) return;
+    if(!currentUser || sesionEstudiante || vistaEstudiantePreview || verComoReal) return;
     const kc = currentUser.id+'|'+id;
     if(_ctxUlt[kc]===undefined) return;
     const ctx = bitNavCtxTexto(id); if(!ctx || _ctxUlt[kc]===ctx) return;
@@ -12586,7 +12707,7 @@ function bitCtxCambio(){
 }
 function bitNavegacion(id){
   try{
-    if(!currentUser || sesionEstudiante || vistaEstudiantePreview) return;
+    if(!currentUser || sesionEstudiante || vistaEstudiantePreview || verComoReal) return;
     const n = (typeof NAV_ITEMS!=='undefined' ? NAV_ITEMS : []).find(x=>x.id===id);
     const nombre = id==='horarios' || id==='horarioVer' ? 'Horarios por grados' : (n ? navLabel(n) : '');
     if(!nombre) return;
@@ -12607,7 +12728,7 @@ function bitNavegacion(id){
 }
 /* ----- Sesión: cuánto tiempo estuvo en la plataforma y qué hizo. Una sesión termina al salir o tras 30 min sin tocar nada ----- */
 const SES_GAP = 30*60*1000;
-function sesGuardarLocal(){ try{ if(_ses) localStorage.setItem('ses_actual', JSON.stringify(_ses)); else localStorage.removeItem('ses_actual'); }catch(e){} }
+function sesGuardarLocal(){ if(verComoReal) return; try{ if(_ses) localStorage.setItem('ses_actual', JSON.stringify(_ses)); else localStorage.removeItem('ses_actual'); }catch(e){} }
 function sesCerrarObj(S){
   if(!S) return;
   const dur = Math.max(0, S.ult - S.ini), min = Math.round(dur/60000);
@@ -12624,7 +12745,7 @@ function sesCerrarObj(S){
 function sesCerrar(){ if(_ses){ const S = _ses; _ses = null; sesCerrarObj(S); sesGuardarLocal(); } }
 let _sesTocado = 0;
 function sesAct(){
-  if(!currentUser || sesionEstudiante || vistaEstudiantePreview) return;
+  if(!currentUser || sesionEstudiante || vistaEstudiantePreview || verComoReal) return;
   const ahora = Date.now();
   if(_ses && (_ses.uid!==currentUser.id || ahora - _ses.ult > SES_GAP)) sesCerrar();
   if(!_ses){
@@ -15369,7 +15490,7 @@ function carFichaFaltan(estId, p, grado){
 function carSegResumen(p){
   const grados = ((DB.config && DB.config.grados) || []).filter(g=>(DB.estudiantes||[]).some(e=>e.grado===g));
   return grados.map(g=>{
-    const ests = (DB.estudiantes||[]).filter(e=>e.grado===g);
+    const ests = estudiantesDelGrado(g, p);
     const faltan = ests.map(e=>({e, n:carFichaFaltan(e.id, p, g)})).filter(x=>x.n>0);
     const ori = (DB.docentes||[]).filter(d=>esOrientador(d, g));
     return {grado:g, ori, total:ests.length, faltan, llenas:ests.length-faltan.length};
@@ -17543,7 +17664,7 @@ function renderModalCopiarFicha(){
   const m = viewState.modalCopiarFicha;
   if(!m) return '';
   const grado = carGradoSel();
-  const ests = ordenarEstudiantes(DB.estudiantes.filter(e=>e.grado===grado && e.id!==m.src), getPref('ordenEst','apellidos'));
+  const ests = ordenarEstudiantes(estudiantesDelGrado(grado, carPeriodoSel()).filter(e=>e.id!==m.src), getPref('ordenEst','apellidos'));
   const src = DB.estudiantes.find(e=>e.id===m.src);
   return `<div class="modal-bg" onclick="if(event.target===this) carCerrarCopiar()">
     <div class="modal" style="max-width:620px; max-height:92vh; overflow:auto;">
@@ -18288,7 +18409,7 @@ function renderBoletasContenido(){
     </div>`;
   }
   const grado = getPref('bolGrado','') && grados.includes(getPref('bolGrado','')) ? getPref('bolGrado','') : grados[0];
-  const estudiantes = ordenarEstudiantes(DB.estudiantes.filter(e=>e.grado===grado), getPref('ordenEst','apellidos'));
+  const estudiantes = ordenarEstudiantes(estudiantesDelGrado(grado, obsBoletaPeriodo()), getPref('ordenEst','apellidos'));
   const estId = (getPref('bolEst','') && estudiantes.some(e=>e.id===getPref('bolEst','')) ? getPref('bolEst','') : (estudiantes[0]?estudiantes[0].id:''));
   const est = estudiantes.find(e=>e.id===estId) || estudiantes[0];
 
@@ -18710,7 +18831,7 @@ function descargarBoletasPdf(grado, soloEstId){
   const cfg = boletaCfg(grado);
   const vis = periodosBoleta();
   const aj = DB.ajustes || {};
-  let estudiantes = ordenarEstudiantes(DB.estudiantes.filter(e=>e.grado===grado), getPref('ordenEst','apellidos'));
+  let estudiantes = ordenarEstudiantes(estudiantesDelGrado(grado, obsBoletaPeriodo()), getPref('ordenEst','apellidos'));
   if(soloEstId) estudiantes = estudiantes.filter(e=>e.id===soloEstId);
   if(estudiantes.length===0){ showToast('No hay estudiantes en esta aula.'); return; }
 
@@ -19323,6 +19444,7 @@ function guiaPuedeSubir(grado, asigId){
   return !!currentUser && (isAdmin(currentUser) || asignacionesDe(currentUser).some(a=>a.grado===grado && a.asignaturaId===asigId));
 }
 async function guiaPost(accion, k, extra){
+  if(verComoReal) throw new Error('Solo de vista.');
   if(motor!=='nube' || !servidorSeguro || !TOKEN) throw new Error('Para usar las guías hay que estar conectado con la escuela.');
   const r = await conLimite(fetch(getSyncUrl() + '?v=' + VERSION_APP + '&accion=' + accion + '&tk=' + encodeURIComponent(TOKEN),
     {method:'POST', redirect:'follow', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(Object.assign({k}, extra||{}))}), 60000);
@@ -21005,7 +21127,7 @@ async function procesarArchivoNotas(file){
   try{
     const cols = columnasNotas(grado, asignatura, periodo);
     if(cols.length===0) throw new Error('No hay casillas de actividades ni rubros configurados en este período.');
-    const estudiantes = DB.estudiantes.filter(e=>e.grado===grado);
+    const estudiantes = estudiantesDelGrado(grado, periodo);
     const nombreArch = (file.name||'').toLowerCase();
     let filasDetectadas = [];   // [{nombre, estIdForzado?, numeros:[string...]}]
     let avisoOcr = false, avisoColumnas = '';
@@ -21176,7 +21298,7 @@ function descargarMatriz(grado){
   const asigs = asignaturasVisibles(grado);
   const completo = verGradoCompleto(grado);
   const vista = getPref('matrizVista','periodos');
-  const estudiantes = ordenarEstudiantes(DB.estudiantes.filter(e=>e.grado===grado), getPref('ordenEst','apellidos'));
+  const estudiantes = ordenarEstudiantes(estudiantesDelGrado(grado, obsBoletaPeriodo()), getPref('ordenEst','apellidos'));
   if(estudiantes.length===0){ showToast('No hay estudiantes en esta aula.'); return; }
   const r1 = v => (v===null||v===undefined) ? '' : v.toFixed(1);
 
@@ -21350,7 +21472,7 @@ function bitNombreComp(comp, grado, asigId, periodo){
 const REGNOTAS_MAX = 40000;
 function regNotaAdd(doc, t, estId, asigId, periodo, comp, v, o){
   try{
-    if(!currentUser || sesionEstudiante || vistaEstudiantePreview) return;
+    if(!currentUser || sesionEstudiante || vistaEstudiantePreview || verComoReal) return;
     const antesVacio = (o===undefined || o===null);
     if(antesVacio && v===null) return;
     if(!antesVacio && o===v) return;
@@ -21537,7 +21659,7 @@ function renderNotasEstudiante(grado, gradosVisibles){
   const completo = verGradoCompleto(grado);
   const vis = periodosBoleta();
   let p = Number(getPref('matrizPeriodo', 1)); if(vis.indexOf(p)<0) p = vis[0];
-  const estudiantes = ordenarEstudiantes(DB.estudiantes.filter(e=>e.grado===grado), getPref('ordenEst','apellidos'));
+  const estudiantes = ordenarEstudiantes(estudiantesDelGrado(grado, p), getPref('ordenEst','apellidos'));
   let estId = getPref('matrizEst','');
   if(!estudiantes.some(e=>e.id===estId)) estId = estudiantes[0] ? estudiantes[0].id : '';
   const est = estudiantes.find(e=>e.id===estId);
@@ -21625,7 +21747,7 @@ function renderMatriz(){
   const modo = getPref('matrizModo','aula');
   const asigs = asignaturasVisibles(grado);
   const completo = verGradoCompleto(grado);
-  const estudiantes = ordenarEstudiantes(DB.estudiantes.filter(e=>e.grado===grado), getPref('ordenEst','apellidos'));
+  const estudiantes = ordenarEstudiantes(estudiantesDelGrado(grado, obsBoletaPeriodo()), getPref('ordenEst','apellidos'));
 
   const celda = (valor, completo, extra) => {
     if(valor===null) return `<td class="avg-cell avg-pending">—</td>`;
