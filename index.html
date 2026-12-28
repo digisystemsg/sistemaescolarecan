@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-28-0420">
+<meta name="app-version" content="2026-12-28-0440">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1226,7 +1226,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-28-0420';
+const APP_VERSION = '2026-12-28-0440';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -1573,15 +1573,39 @@ function novSusto(){
   }, 8000);
 }
 function novSustoIr(btn){
-  const r = btn.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+  if(window._novBrillando) return; window._novBrillando = true;
+  try{ if(btn) btn.disabled = true; }catch(e){}
   const marcas=['✨','⭐','💫','🌟'];
-  for(let k=0;k<36;k++){
-    const e=document.createElement('div'); const a=Math.random()*6.283, d=80+Math.random()*220;
-    e.textContent=marcas[k%4];
-    e.style.cssText='position:fixed; z-index:10060; left:'+cx+'px; top:'+cy+'px; font-size:'+(14+Math.random()*18)+'px; pointer-events:none; animation:novBrillo '+(0.8+Math.random()*0.6)+'s ease-out forwards; --dx:'+Math.round(Math.cos(a)*d)+'px; --dy:'+Math.round(Math.sin(a)*d)+'px;';
-    document.body.appendChild(e); setTimeout(()=>e.remove(),1600);
-  }
-  setTimeout(()=>{ const o=document.getElementById('nov_susto'); if(o) o.remove(); const c=document.getElementById('novedades_card'); if(c) c.style.display=''; novPaso(0); }, 900);
+  const card = document.getElementById('novedades_card');
+  const rc = (card||btn||document.body).getBoundingClientRect();
+  const cx = rc.left+rc.width/2, cy = rc.top+rc.height/2;
+  const t0 = Date.now();
+  const rafaga = ()=>{
+    for(let k=0;k<7;k++){
+      const e=document.createElement('div'); const a=Math.random()*6.283, d=60+Math.random()*Math.max(120,Math.min(rc.width,rc.height)*.7);
+      const ox = (Math.random()-.5)*rc.width*.9, oy = (Math.random()-.5)*rc.height*.9;
+      e.textContent=marcas[Math.floor(Math.random()*4)];
+      e.style.cssText='position:fixed; z-index:10060; left:'+(cx+ox)+'px; top:'+(cy+oy)+'px; font-size:'+(14+Math.random()*20)+'px; pointer-events:none; animation:novBrillo '+(0.9+Math.random()*0.7)+'s ease-out forwards; --dx:'+Math.round(Math.cos(a)*d*.5)+'px; --dy:'+Math.round(Math.sin(a)*d*.5-20)+'px;';
+      document.body.appendChild(e); setTimeout(()=>e.remove(),1800);
+    }
+  };
+  /* Los brillitos siguen mientras suena la canción del inicio; al terminar ella, empieza el recorrido con la música del recorrido */
+  const terminar = ()=>{
+    clearInterval(tic); window._novBrillando = false;
+    const o=document.getElementById('nov_susto'); if(o) o.remove();
+    const c=document.getElementById('novedades_card'); if(c) c.style.display='';
+    if(NOV) novPaso(0);
+  };
+  rafaga();
+  const tic = setInterval(()=>{
+    if(!NOV){ clearInterval(tic); window._novBrillando = false; return; }
+    const a = (typeof _novAud!=='undefined') ? _novAud.click : null;
+    const t = Date.now()-t0;
+    const sonando = !!(a && !a.paused && !a.ended);
+    if(t>400 && (!a || (!sonando && t>1500) || a.ended)){ if(t>2500 || a&&a.ended){ terminar(); return; } }
+    if(t>15000){ terminar(); return; }
+    rafaga();
+  }, 220);
 }
 /* Lleva a la pantalla de la novedad, y después señala con un círculo lo que se puede hacer */
 /* Música alegre y saltarina (do mayor): bajo, acordes en contratiempo, melodía y platillo suave. Cada compás dura 3.2 s */
@@ -1645,11 +1669,14 @@ function novSilenciarOtros(){
 function novYTModo(m){
   try{
     if(!_novYT) return;
+    /* la canción del inicio suena completa; la del recorrido empieza cuando ella termina */
+    if(m==='tour' && _novYT.modo==='click' && _novAud.click && !_novAud.click.paused && !_novAud.click.ended){ _novYT.pendTour = true; return; }
     novSilenciarOtros();
+    _novYT.pendTour = false;
     _novYT.modo = m; _novYT.ok = true;
     const a = novAudio(m); try{ a.currentTime = 0; }catch(e){}
     const pr = a.play(); if(pr && pr.catch) pr.catch(function(){});
-    a.onended = (m==='fin') ? function(){ novYTDetener(); } : null;
+    a.onended = (m==='fin') ? function(){ novYTDetener(); } : (m==='click') ? function(){ try{ if(_novYT && _novYT.pendTour) novYTModo('tour'); }catch(e){} } : null;
   }catch(e){}
 }
 function novYTIniciar(modo){
