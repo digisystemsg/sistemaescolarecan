@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-29-0010">
+<meta name="app-version" content="2026-12-29-0030">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1228,7 +1228,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-29-0010';
+const APP_VERSION = '2026-12-29-0030';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -15617,11 +15617,15 @@ function hrTablaFilas(cols, pantalla, k){
     const det = [b.l2, b.l3].filter(Boolean).join(' · ');
     return '<b>'+esc(nom)+'</b>'+(det?'<br>'+esc(det):'');
   };
-  const pxm = pantalla ? hrPxFit(ts[ts.length-1]-ts[0]) : 0;
+  const esFijoNar = b=>/^\s*(circle|chapel|despacho)/i.test(b.l1||'') && (b.cls==='clase'||b.cls==='fijo');
+  const esCorto = b=>b.cls==='receso'||b.cls==='almuerzo'||/^\s*despacho/i.test(b.l1||'');
+  const filaCorta = r=>cols.every((c,ci)=>{ const o = celdas[ci].filas[r]; return !o || o.items.every(esCorto); });
+  const cortas = []; for(let r=0;r<nF;r++) cortas.push(filaCorta(r));
+  const nCort = cortas.filter(Boolean).length, nLarg = nF-nCort;
+  const hLarg = pantalla ? 44 : Math.max(18, Math.min(34, Math.floor(500/(nLarg+0.75*nCort)))), hCort = pantalla ? 36 : Math.max(15, Math.round(hLarg*0.75));
   let tr = '';
   for(let r=0;r<nF;r++){
-    const min = ts[r+1]-ts[r];
-    tr += '<tr style="height:'+(pantalla ? Math.max(24, Math.round(min*pxm)) : Math.max(17, Math.round(min*(k||1.55))))+'px"><td class="hh">'+esc(hrRango(ts[r],ts[r+1]))+'</td>';
+    tr += '<tr style="height:'+(cortas[r]?hCort:hLarg)+'px"><td class="hh">'+esc(hrRango(ts[r],ts[r+1]))+'</td>';
     cols.forEach((c,ci)=>{
       const cc = celdas[ci], o = cc.filas[r];
       if(!o){ tr += '<td></td>'; return; }
@@ -15629,7 +15633,8 @@ function hrTablaFilas(cols, pantalla, k){
       if(o.a!==r) return;
       const esp = o.items.every(b=>b.cls==='receso'||b.cls==='almuerzo'), adm = o.items.every(b=>b.cls==='admin');
       const md = pantalla && o.items.some(b=>b.mod||b.cls==='cubre'||b.cls==='cubierta'), gl = md && viewState.hvGlow;
-      tr += '<td rowspan="'+(o.z-o.a)+'" class="'+(esp?'rc':(adm?'ad':''))+(md?' md':'')+(gl?' hr-glow':'')+'">'+o.items.map(txt).join('<hr>')+'</td>';
+      const nar = !esp && !adm && o.items.every(esFijoNar);
+      tr += '<td rowspan="'+(o.z-o.a)+'" class="'+(esp?'rc':(adm?'ad':(nar?'nar':'')))+(md?' md':'')+(gl?' hr-glow':'')+'">'+o.items.map(txt).join('<hr>')+'</td>';
     });
     tr += '</tr>';
   }
@@ -15638,11 +15643,11 @@ function hrTablaFilas(cols, pantalla, k){
 /* PDF del horario semanal (docente o aula): misma tabla y diseño, con membrete */
 const HR_PDF_CSS = '@page{size:letter landscape;margin:10mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,sans-serif;color:#111;font-size:10pt;margin:0}.band{background:#14284B;color:#fff;text-align:center;padding:8px;border-bottom:4px solid #C8102E;margin-bottom:8px;font-size:10pt}.band b{font-size:15pt;display:block}'
    +'table{width:100%;border-collapse:collapse;table-layout:fixed}th{background:#14284B;color:#fff;border:1px solid #14284B;border-bottom:3px solid #C8102E;padding:5px 2px;font-size:10pt}td{border:1px solid #999;border-left:2px solid #14284B;border-right:2px solid #14284B;text-align:center;vertical-align:middle;font-size:7.5pt;line-height:1.2;padding:1px 3px;overflow:hidden;color:#14284B}'
-   +'td.hh{border-left:2px solid #14284B;width:62px;font-weight:bold;color:#111;font-size:7.5pt;white-space:nowrap}td.rc{background:#F1F1F1;color:#C8102E}td.ad{color:#555;font-style:italic;border-top-style:dashed;border-bottom-style:dashed}table{border-bottom:2px solid #14284B}td b{color:#111}td.rc b{color:#C8102E}td.ad b{color:#555}hr{border:0;border-top:1px dashed #999;margin:2px 0}tr{page-break-inside:avoid}'
+   +'td.nar{background:#FFF8EF}td.hh{border-left:2px solid #14284B;width:62px;font-weight:bold;color:#111;font-size:7.5pt;white-space:nowrap}td.rc{background:#F1F1F1;color:#C8102E}td.ad{color:#555;font-style:italic;border-top-style:dashed;border-bottom-style:dashed}table{border-bottom:2px solid #14284B}td b{color:#111}td.rc b{color:#C8102E}td.ad b{color:#555}hr{border:0;border-top:1px dashed #999;margin:2px 0}tr{page-break-inside:avoid}'
    +'.mband{background:#14284B;display:flex;align-items:center;gap:14px;padding:6px 0 6px 14px;height:19mm;position:relative}.mlg{height:15mm;width:15mm;border-radius:50%;background:#fff;object-fit:contain}.mnm{font:800 12pt Arial,Helvetica,sans-serif;color:#fff;letter-spacing:.3px;line-height:1.25}.mtab{position:absolute;right:0;top:4mm;bottom:4mm;background:#C8102E;color:#fff;font:700 10.5pt Arial,Helvetica,sans-serif;padding:0 7mm 0 12mm;display:flex;flex-direction:column;justify-content:center;align-items:center;clip-path:polygon(5mm 0,100% 0,100% 100%,0 100%);line-height:1.3}.mtab span{font-weight:400;font-size:8.5pt}.mred{height:1.2mm;background:#C8102E;margin-bottom:4mm}'
    +'@media screen{body{padding:20px 14px;box-sizing:border-box;background:#fff;max-width:1240px;margin:0 auto}.pg{margin-bottom:36px;padding-bottom:28px;border-bottom:1px dashed #BBB}}';
 /* ---- Descargar en color o en blanco y negro ---- */
-const PDF_BN_HORARIO = '.mband{background:#fff !important;border:2px solid #000;border-bottom:none}.mnm{color:#000 !important}.mtab{background:#fff !important;color:#000 !important;border:2px solid #000;clip-path:none !important;padding:0 6mm !important}.mred{background:#000 !important}.mlg{filter:grayscale(1)}th{background:#fff !important;color:#000 !important;border:1px solid #000 !important;border-bottom:3px solid #000 !important}td,table{border-color:#000 !important}td,td b{color:#000 !important}td.rc,td.ad{background:#E6E6E6 !important}';
+const PDF_BN_HORARIO = '.mband{background:#fff !important;border:2px solid #000;border-bottom:none}.mnm{color:#000 !important}.mtab{background:#fff !important;color:#000 !important;border:2px solid #000;clip-path:none !important;padding:0 6mm !important}.mred{background:#000 !important}.mlg{filter:grayscale(1)}th{background:#fff !important;color:#000 !important;border:1px solid #000 !important;border-bottom:3px solid #000 !important}td,table{border-color:#000 !important}td,td b{color:#000 !important}td.rc,td.ad{background:#E6E6E6 !important}td.nar{background:#EDEDED !important}';
 const PDF_BN_HOJA = '.band{background:#fff !important;border:2px solid #000;border-bottom:none}.band .nm{color:#000 !important}.band .tab{background:#fff !important;color:#000 !important;border:2px solid #000;clip-path:none !important;padding:0 6mm !important}.band .lg2{filter:grayscale(1)}.redline{background:#000 !important}.titulo{color:#000 !important}.th .grado{background:#fff !important;color:#000 !important}.th td,.tabla th,.tabla td,.rub td{border-color:#000 !important}.tabla th{background:#fff !important;color:#000 !important;border-bottom:3px solid #000 !important}.tabla td.neg{color:#000 !important}.examen{background:#fff !important;color:#000 !important;border-top:3px solid #000 !important}.integ{color:#000 !important}';
 function pdfAbrirConOpcion(html, cssBN){
   window._pdfOpc = {html, cssBN};
@@ -15754,7 +15759,7 @@ function hrTablaPantalla(cols){
   const css = '@keyframes hrglow{0%,100%{box-shadow:0 0 6px 3px rgba(150,162,184,.9),0 0 18px 8px rgba(190,198,212,.8)}50%{box-shadow:0 0 12px 6px rgba(120,134,160,1),0 0 30px 14px rgba(215,221,232,.95)}}.hr-glow{outline:3px solid #AEB7C6;outline-offset:-3px;position:relative;z-index:5;animation:hrglow 1s ease-in-out infinite}'
    +'.hrt{width:100%;border-collapse:collapse;table-layout:fixed;border-bottom:2px solid #14284B}.hrt th{text-align:center;background:#14284B;color:#fff;border:1px solid #14284B;border-bottom:3px solid #C8102E;padding:4px 2px;font-size:12.5px}'
    +'.hrt td{border:1px solid #999;border-left:2px solid #14284B;border-right:2px solid #14284B;text-align:center;vertical-align:middle;font-size:10.5px;line-height:1.15;padding:0 4px;overflow:hidden;color:#14284B;background:#fff}'
-   +'.hrt td.hh{width:82px;font-weight:bold;color:#111;white-space:nowrap;font-size:10.5px}.hrt td.rc{background:#FEF1F2;color:#C8102E}.hrt td.ad{background:#EEF4FC;color:#555;font-style:italic;border-top-style:dashed;border-bottom-style:dashed}'
+   +'.hrt td.nar{background:#FFF8EF}.hrt td.hh{width:82px;font-weight:bold;color:#111;white-space:nowrap;font-size:10.5px}.hrt td.rc{background:#FEF1F2;color:#C8102E}.hrt td.ad{background:#EEF4FC;color:#555;font-style:italic;border-top-style:dashed;border-bottom-style:dashed}'
    +'.hrt td b{color:#111}.hrt td.rc b{color:#C8102E}.hrt td.ad b{color:#555}.hrt hr{border:0;border-top:1px dashed #999;margin:2px 0}.hrt td.md{outline:3px solid #FFC400;outline-offset:-3px;background:#FFFBEA;box-shadow:inset 0 0 10px 2px rgba(255,215,0,.85),0 0 10px 3px rgba(255,200,0,.85),0 0 18px 6px rgba(255,225,90,.55);position:relative;z-index:2}'
    +'.hrt .chip{display:inline-block;font-size:10px;font-weight:700;background:#C8102E;border-radius:8px;padding:0 6px;margin-left:4px}';
   return '<style>'+css+'</style><div style="overflow-x:auto"><table class="hrt" style="min-width:640px"><thead><tr><th style="width:82px">HORA</th>'+cols.map(c=>'<th>'+esc(c.tit)+(c.chip?'<span class="chip">'+esc(c.chip)+'</span>':'')+'</th>').join('')+'</tr></thead><tbody>'+T.tr+'</tbody></table></div>';
@@ -15845,7 +15850,7 @@ function hrGridAula(g){
 }
 
 /* ===================== Subir el horario de una maestra (Mantenimiento) ===================== */
-function hrUploadAbrir(modo){ viewState.hu = {paso:1, modo:(modo==='aula'?'aula':'maestra'), txt:'', nombre:'', docId:'', desde:asisHoyLocal()}; render(); }
+function hrUploadAbrir(modo){ viewState.hu = {paso:1, modo:(modo==='aula'?'aula':'maestra'), txt:'', nombre:'', docId:'', desde:hrLunesDe(asisHoyLocal())}; render(); }
 /* ---- Subir el horario de un AULA (cada celda trae materia y maestra) ---- */
 function hrUploadModo(m){ const hu = viewState.hu; if(!hu) return; const el = document.getElementById('hu_txt'); if(el) hu.txt = el.value; hu.modo = m; hu.paso = 1; render(); }
 function hrUploadTabsHtml(hu){
