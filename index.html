@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-28-0770">
+<meta name="app-version" content="2026-12-29-0010">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1228,7 +1228,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-28-0770';
+const APP_VERSION = '2026-12-29-0010';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -15456,7 +15456,8 @@ function hrGradosDeTexto(txt){
   const t = hrNorm(txt).replace(/\bgrado\b/g,' ').trim(); if(!t) return [];
   let m = /^(\d{1,2})\D*\ba\b\D*(\d{1,2})\D*$/.exec(t), keys = [];
   if(m){ for(let i=Number(m[1]); i<=Number(m[2]); i++) keys.push('g'+i); return keys; }
-  t.split(/\s+y\s+|,|\/|\+|&/).forEach(p=>{ const k = hrGradoKey(p); if(k && keys.indexOf(k)<0) keys.push(k); });
+  let pref = '';
+  t.split(/\s+y\s+|,|\/|\+|&/).forEach(p=>{ p = p.trim(); let q = p; if(/^\d$/.test(p) && pref) q = pref+' '+p; const w = /(kinder|maternal)/.exec(p); if(w) pref = w[1]; const k = hrGradoKey(q); if(k && keys.indexOf(k)<0) keys.push(k); });
   return keys;
 }
 function hrGradosQueCoinciden(key){
@@ -15844,7 +15845,113 @@ function hrGridAula(g){
 }
 
 /* ===================== Subir el horario de una maestra (Mantenimiento) ===================== */
-function hrUploadAbrir(){ viewState.hu = {paso:1, txt:'', nombre:'', docId:'', desde:asisHoyLocal()}; render(); }
+function hrUploadAbrir(modo){ viewState.hu = {paso:1, modo:(modo==='aula'?'aula':'maestra'), txt:'', nombre:'', docId:'', desde:asisHoyLocal()}; render(); }
+/* ---- Subir el horario de un AULA (cada celda trae materia y maestra) ---- */
+function hrUploadModo(m){ const hu = viewState.hu; if(!hu) return; const el = document.getElementById('hu_txt'); if(el) hu.txt = el.value; hu.modo = m; hu.paso = 1; render(); }
+function hrUploadTabsHtml(hu){
+  const b = (k,t)=>'<button class="btn '+((hu.modo||'maestra')===k?'btn-primary':'')+'" style="border-radius:999px" onclick="hrUploadModo(\''+k+'\')">'+t+'</button>';
+  return '<div class="btn-row" style="margin:0 0 10px">'+b('maestra','Por maestra')+b('aula','Por aula')+'</div>';
+}
+function hrAulaLeer(){
+  const hu = viewState.hu; if(!hu) return;
+  const el = document.getElementById('hu_txt'); hu.txt = el ? el.value : hu.txt;
+  const rows = asisTsv(hu.txt||''); let titulo = '', filas = [];
+  rows.forEach(cols=>{
+    const r = asisParseRango(String(cols[0]||'').trim());
+    if(r){
+      const a = asisMin(r.ini), z = asisMin(r.fin);
+      for(let d=1; d<=5; d++){
+        const raw = cols[d]; if(!String(raw||'').trim()) continue;
+        const x = asisCeldaMaestra(raw); if(!x.m) continue;
+        const tipo = asisTipoCelda(x.m);
+        filas.push({dow:d, ini:a, fin:z, materia:tipo==='receso'?'RECESO':(tipo==='almuerzo'?'ALMUERZO':x.m), maestra:tipo==='clase'?x.t:'', tipo});
+      }
+    } else if(!titulo){
+      const m = /horario\s*(?:de\s*|del\s*)?(.+)$/i.exec(cols.map(c=>String(c||'').trim()).filter(Boolean).join(' '));
+      if(m) titulo = m[1].trim();
+    }
+  });
+  if(!filas.length){ showToast('No encontré clases. Copia la tabla del aula desde Excel (con las horas y los cinco días) y pégala aquí.'); return; }
+  hu.aulaTitulo = titulo; hu.filasAula = filas; hu.paso = 2; hu.mapaDoc = hu.mapaDoc || {};
+  const keys = hrGradosDeTexto(titulo); let gs = [];
+  keys.forEach(k=>hrGradosQueCoinciden(k).forEach(g=>{ if(gs.indexOf(g)<0) gs.push(g); }));
+  hu.aulas = (titulo && gs.length && keys.every(k=>hrGradosQueCoinciden(k).length)) ? gs : [];
+  hrAulaCalcular();
+  render();
+}
+function hrAulaElegirAula(g){ const hu = viewState.hu; if(!hu) return; hu.aulas = g ? [g] : []; hrAulaCalcular(); render(); }
+function hrAulaMaestras(hu){
+  const m = {}; (hu.filasAula||[]).forEach(f=>{ asisNombresMaestra(f.maestra).forEach(n=>{ const k = asisClaveNombre(n); if(k && !m[k]) m[k] = {k, nombre:n}; }); });
+  return Object.keys(m).map(k=>m[k]);
+}
+function hrAulaElegirDoc(k, id){ const hu = viewState.hu; if(!hu) return; hu.mapaDoc[k] = id; hrAulaCalcular(); render(); }
+function hrAulaCalcular(){
+  const hu = viewState.hu; if(!hu) return;
+  const cruces = [], dn = ['','Lunes','Martes','Miércoles','Jueves','Viernes'];
+  const nomClave = f => asisNombresMaestra(f.maestra).map(n=>asisClaveNombre(n));
+  const hs = asisDatos().horarios || {};
+  (hu.filasAula||[]).filter(f=>f.tipo==='clase' && f.maestra).forEach(f=>{
+    Object.keys(hs).forEach(g=>{
+      if((hu.aulas||[]).indexOf(g)>=0) return;
+      const v = asisVersionPara(g, hu.desde); if(!v) return;
+      (v.filas||[]).forEach(r=>{
+        const c = String((r.c||{})[f.dow]||'').trim(), t = String((r.t||{})[f.dow]||'').trim(); if(!c || !t || asisTipoCelda(c)!=='clase') return;
+        const a = asisMin(r.ini), z = asisMin(r.fin); if(a===null || z===null) return;
+        if(Math.min(z,f.fin)-Math.max(a,f.ini)<=0) return;
+        if(a===f.ini && z===f.fin && c.toUpperCase()===f.materia) return;
+        const ks = asisNombresMaestra(t).map(n=>asisClaveNombre(n));
+        if(nomClave(f).some(k=>ks.indexOf(k)>=0)) cruces.push(f.maestra+': '+dn[f.dow]+' '+hrRango(f.ini,f.fin)+' ('+f.materia+') choca con '+g+' ('+c+')');
+      });
+    });
+  });
+  hu.cruces = Array.from(new Set(cruces));
+}
+function hrAulaGuardar(){
+  const hu = viewState.hu; if(!hu || hu.paso!==2) return;
+  if(!asisPuede()){ showToast('Solo Mantenimiento sube horarios.'); return; }
+  if(!(hu.aulas||[]).length){ showToast('Elige el aula de este horario.'); return; }
+  const aulas = hu.aulas.slice(), desde = hu.desde, filas = hu.filasAula.slice(), mapaDoc = Object.assign({}, hu.mapaDoc||{});
+  const tiempos = {}; filas.forEach(f=>{ tiempos[f.ini+'|'+f.fin] = {ini:f.ini, fin:f.fin}; });
+  commit(function(d0){
+    const a = d0.asistencia = d0.asistencia || {}; a.horarios = a.horarios || {}; a.asig = a.asig || {};
+    Object.keys(mapaDoc).forEach(k=>{ if(mapaDoc[k]) a.asig[k] = mapaDoc[k]; });
+    aulas.forEach(g=>{
+      const vs = a.horarios[g] = a.horarios[g] || [];
+      let v = vs.find(x=>x.desde===desde);
+      if(!v){ v = {id:'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), desde, filas:[]}; vs.push(v); }
+      v.filas = Object.keys(tiempos).map(k=>({ini:hrHH(tiempos[k].ini), fin:hrHH(tiempos[k].fin), c:{}, t:{}}));
+      filas.forEach(f=>{ const r = v.filas.find(x=>asisMin(x.ini)===f.ini && asisMin(x.fin)===f.fin); r.c[f.dow] = f.materia; if(f.maestra) r.t[f.dow] = f.maestra; });
+      v.filas.sort((x,y)=>asisMin(x.ini)-asisMin(y.ini) || asisMin(x.fin)-asisMin(y.fin));
+    });
+  });
+  hrLimpiarMem();
+  try{ registrar('Horarios', 'Subió el horario de '+aulas.join(', ')+' (desde '+desde+')'); }catch(e){}
+  showToast('Horario guardado en '+aulas.length+' aula(s).');
+  viewState.hu = {paso:3, modo:'aula', aulas, n:aulas.length}; render();
+}
+function hrAulaModal(hu, caja){
+  if(hu.paso===3) return caja('<p class="card-title">✓ Horario guardado</p><p>Quedó guardado en <b>'+esc((hu.aulas||[]).join(', '))+'</b>. Los horarios de las maestras se llenan solos con estas clases.</p><div class="btn-row"><button class="btn btn-primary" onclick="hrUploadCerrar()">Cerrar</button></div>');
+  const dn = ['','Lun','Mar','Mié','Jue','Vie'];
+  const clases = hu.filasAula.filter(f=>f.tipo==='clase').length, recs = hu.filasAula.filter(f=>f.tipo!=='clase').length;
+  const gs = (DB.config&&DB.config.grados)||[];
+  const aulaHtml = (hu.aulas||[]).length
+    ? '<div style="background:#E6F4EC;color:#2A7A5A;font-weight:700;padding:8px 12px;border-radius:8px;margin:6px 0">✓ Aula: '+esc(hu.aulas.join(' y '))+(hu.aulaTitulo?' (el título coincide)':'')+'</div>'
+    : '<div style="background:#FDECE6;padding:8px 12px;border-radius:8px;margin:6px 0"><b style="color:#B3421E">Sin aula:</b> no pude saber el aula de "'+esc(hu.aulaTitulo||'(sin título)')+'". Elígela: <select onchange="hrAulaElegirAula(this.value)"><option value="">— Elegir aula —</option>'+gs.map(g=>'<option>'+esc(g)+'</option>').join('')+'</select></div>';
+  const ms = hrAulaMaestras(hu), libres = hrDocentes();
+  const filasM = ms.map(m=>{
+    const r = asisDocenteDeNombre(m.nombre), sel = hu.mapaDoc[m.k] || (r ? r.d.id : '');
+    return '<div style="margin:5px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="min-width:200px">'+esc(m.nombre)+'</b>'+(r || hu.mapaDoc[m.k] ? '<span style="color:#2A7A5A;font-weight:700">✓</span>' : '<span style="color:#8A5A00;font-size:13px">no está en la plataforma</span>')
+      +'<select onchange="hrAulaElegirDoc(\''+esc(m.k)+'\', this.value)"><option value="">'+(r?'Reconocida':'— Sin elegir (queda con este nombre) —')+'</option>'+libres.map(d=>'<option value="'+esc(d.id)+'" '+(d.id===sel && hu.mapaDoc[m.k]?'selected':'')+'>'+esc(d.nombre)+'</option>').join('')+'</select></div>';
+  }).join('');
+  const cr = (hu.cruces||[]).length ? '<div style="background:#FFF3DC;border-radius:8px;padding:8px 12px;margin:6px 0;font-size:13px"><b style="color:#8A5A00">Aviso: '+hu.cruces.length+' cruce(s) de horas</b><br>'+hu.cruces.slice(0,8).map(esc).join('<br>')+'</div>' : '';
+  return caja('<p class="card-title">Horario leído: '+esc(hu.aulaTitulo||'(sin título)')+'</p>'+aulaHtml
+    +'<div class="field" style="margin:6px 0"><label>Vigente desde</label><input id="hu_desde" type="date" value="'+esc(hu.desde)+'" onchange="viewState.hu.desde=this.value; hrAulaCalcular(); render();"></div>'
+    +'<p style="margin:8px 0 4px;font-weight:700">'+clases+' clases y '+recs+' recesos o almuerzos encontrados</p>'
+    +'<p style="margin:8px 0 4px;font-weight:700">Maestras ('+ms.length+'):</p>'+(filasM||'<p class="nota-chica">Este horario no trae nombres de maestras.</p>')+cr
+    +'<p class="nota-chica">Esto reemplaza el horario de esa aula desde esa fecha. Si dejas una maestra sin elegir, la clase queda con el nombre que subiste.</p>'
+    +'<div class="btn-row"><button class="btn btn-primary" onclick="hrAulaGuardar()">Guardar horario</button><button class="btn" onclick="viewState.hu.paso=1; render();">Volver</button><button class="btn" onclick="hrUploadCerrar()">Cancelar</button></div>');
+}
+
 function hrUploadCerrar(){ viewState.hu = null; render(); }
 function hrUploadLeer(){
   const hu = viewState.hu; if(!hu) return;
@@ -15959,7 +16066,11 @@ function hrUploadGuardar(){
 function hrUploadModal(){
   const hu = viewState.hu; if(!hu) return '';
   const caja = c=>'<div class="modal-overlay" style="position:fixed;inset:0;background:rgba(10,20,45,.5);z-index:300;display:flex;align-items:center;justify-content:center;padding:16px"><div class="card" style="max-width:760px;width:100%;margin:0;max-height:92vh;overflow:auto">'+c+'</div></div>';
-  if(hu.paso===1) return caja('<p class="card-title">Subir el horario de una maestra</p><p class="nota-chica">Copia en Excel la tabla del horario de la maestra (con el título "HORARIO MISS …", las horas y los cinco días) y pégala aquí. En cada celda va la materia y abajo el aula.</p><textarea id="hu_txt" rows="10" style="width:100%" placeholder="HORARIO MISS CECIBEL DE GUERRA&#10;7:40-8:20&#9;&#9;&#9;&#9;&#9;&#10;8:00-8:25&#9;CIRCLE TIME (Kinder 5)…">'+esc(hu.txt||'')+'</textarea><div class="btn-row"><button class="btn btn-primary" onclick="hrUploadLeer()">Leer horario</button><button class="btn" onclick="hrUploadCerrar()">Cancelar</button></div>');
+  if(hu.modo==='aula'){
+    if(hu.paso===1) return caja('<p class="card-title">Subir horario</p>'+hrUploadTabsHtml(hu)+'<p class="nota-chica">Copia en Excel la tabla del aula (con el título "HORARIO KINDER 4", las horas y los cinco días) y pégala aquí. En cada celda va la materia y abajo la maestra.</p><textarea id="hu_txt" rows="10" style="width:100%" placeholder="HORARIO MATERNAL 2 Y 3&#10;8:00-8:25&#9;CIRCLE TIME (Miss Daniela Vilanova)…">'+esc(hu.txt||'')+'</textarea><div class="btn-row"><button class="btn btn-primary" onclick="hrAulaLeer()">Leer horario</button><button class="btn" onclick="hrUploadCerrar()">Cancelar</button></div>');
+    return hrAulaModal(hu, caja);
+  }
+  if(hu.paso===1) return caja('<p class="card-title">Subir horario</p>'+hrUploadTabsHtml(hu)+'<p class="nota-chica">Copia en Excel la tabla del horario de la maestra (con el título "HORARIO MISS …", las horas y los cinco días) y pégala aquí. En cada celda va la materia y abajo el aula.</p><textarea id="hu_txt" rows="10" style="width:100%" placeholder="HORARIO MISS CECIBEL DE GUERRA&#10;7:40-8:20&#9;&#9;&#9;&#9;&#9;&#10;8:00-8:25&#9;CIRCLE TIME (Kinder 5)…">'+esc(hu.txt||'')+'</textarea><div class="btn-row"><button class="btn btn-primary" onclick="hrUploadLeer()">Leer horario</button><button class="btn" onclick="hrUploadCerrar()">Cancelar</button></div>');
   if(hu.paso===3) return caja('<p class="card-title">✓ Horario guardado</p><p>El horario de <b>'+esc(hu.nombre)+'</b> quedó guardado en '+hu.n+' aula(s).</p><div class="btn-row"><button class="btn btn-primary" onclick="hrPdfDocente(\''+esc(hu.docId)+'\')">Descargar PDF</button><button class="btn" onclick="hrUploadCerrar()">Cerrar</button></div>');
   const sin = (hu.sinAula||[]);
   const ops = hrUploadOps();
@@ -16340,7 +16451,7 @@ function renderHorarioVer(){
   const verHorario = (tab==='mi'||tab==='aula'||tab==='doc');
   if(asisPuede() && (tab==='doc' || tab==='aula')) cuerpo += hrUploadModal();
   let _btnEd = '';
-  if(asisPuede() && tab==='aula') _btnEd = viewState.hvEditar ? '<button class="btn btn-primary" style="margin-left:auto" onclick="viewState.hvEditar=false; render();">Listo, ver horario</button>' : '<button class="btn" style="margin-left:auto" onclick="viewState.hvEditar=true; render();">Editar horario</button><button class="btn" onclick="hrUploadAbrir()">Subir horario</button>';
+  if(asisPuede() && tab==='aula') _btnEd = viewState.hvEditar ? '<button class="btn btn-primary" style="margin-left:auto" onclick="viewState.hvEditar=false; render();">Listo, ver horario</button>' : '<button class="btn" style="margin-left:auto" onclick="viewState.hvEditar=true; render();">Editar horario</button><button class="btn" onclick="hrUploadAbrir(\'aula\')">Subir horario</button>';
   if(asisPuede() && tab==='doc') _btnEd = '<button class="btn" style="margin-left:auto" onclick="hrUploadAbrir()">Subir horario de una maestra</button>';
   const barra2 = barra.replace(/<\/div>$/, _btnEd+'</div>');
   const barraF = barra2.replace('<div class="btn-row" style="margin:0 0 12px">','<div class="btn-row" style="margin:0 0 '+(verHorario?'8':'12')+'px;align-items:center">').replace('<button class="btn" style="margin-left:auto"', selBarra+'<button class="btn" style="margin-left:auto"');
