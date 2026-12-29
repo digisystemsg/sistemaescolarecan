@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-28-0460">
+<meta name="app-version" content="2026-12-28-0470">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1226,7 +1226,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-28-0460';
+const APP_VERSION = '2026-12-28-0470';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -6152,6 +6152,7 @@ function revisarForzarAct(){
   if(!f || !f.t) return;
   let visto = ''; try{ visto = localStorage.getItem('ecan_force_seen') || ''; }catch(e){}
   if(f.t <= visto || f.t <= _paginaAbiertaEn) return;
+  if(f.v && APP_VERSION >= f.v) return;   // este dispositivo ya tiene esa versión (o una más nueva): no hace falta actualizarlo
   if(Date.now() - new Date(f.t).getTime() > 30*60*1000) return;   // una marca vieja (de otro día) ya no fuerza nada
   let ult = null; try{ ult = JSON.parse(sessionStorage.getItem('ecan_forz_try')||'null'); }catch(e){}
   if(ult && ult.t === f.t && Date.now() - ult.n < 180000) return;   // evita recargas en bucle
@@ -6230,7 +6231,7 @@ async function forzarGuardarYActualizar(){
 function forzarActualizacionTodos(){
   if(!currentUser || !isAdmin(currentUser)) return;
   const t = new Date().toISOString(), por = currentUser.nombre;
-  const ver = APP_VERSION;
+  const ver = (typeof _versionNueva !== 'undefined' && _versionNueva && _versionNueva > APP_VERSION) ? _versionNueva : APP_VERSION;   // la versión a la que se quiere llegar
   commit(d=>{ d.ajustes = d.ajustes || {}; d.ajustes.forzarAct = {t:t, por:por, v:ver}; });
   try{ registrar('Actualización', 'Forzó la actualización de la plataforma para todos'); }catch(e){}
   viewState.forzarConfirmar = false;
