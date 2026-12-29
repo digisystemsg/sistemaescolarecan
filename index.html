@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-29-0070">
+<meta name="app-version" content="2026-12-29-0090">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1228,7 +1228,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-29-0070';
+const APP_VERSION = '2026-12-29-0090';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -5263,23 +5263,29 @@ function renameRubro(grado, asigId, key, nombre){
   });
   render();
 }
+function fechaSana(v){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v||''));
+  if(!m) return '';
+  const y = Number(m[1]);
+  return (y>=2020 && y<=2045) ? String(v) : '';
+}
 function claveTarea(grado, asigId, actId, periodo){ return grado+'|'+asigId+'|'+actId+'|'+periodo; }
 function getFechaTarea(grado, asigId, actId, periodo){
   if(periodo){
     if(String(actId).indexOf('act') === 0){
       const i = Number(String(actId).replace('act','')) - 1;
       const filas = filasTarea(grado, asigId, periodo);
-      if(filas[i] && filas[i].fecha) return filas[i].fecha;
+      if(filas[i] && fechaSana(filas[i].fecha)) return filas[i].fecha;
     }else{
       const idx = ['integradora1','integradora2','integradora3','integradora4'].indexOf(actId);
       if(idx >= 0){
         const filas = filasIntegradora(grado, asigId, periodo);
-        if(filas[idx] && filas[idx].fecha) return filas[idx].fecha;
+        if(filas[idx] && fechaSana(filas[idx].fecha)) return filas[idx].fecha;
       }
     }
   }
   const t = DB.tareas[claveTarea(grado, asigId, actId, periodo)];
-  return t ? t.fecha : '';
+  return t ? fechaSana(t.fecha) : '';
 }
 function setFechaTarea(grado, asigId, actId, periodo, fecha){
   try{
@@ -5564,7 +5570,7 @@ function nivelAlerta(cantidad, materiasDistintas){
   return null;
 }
 function calcularAlertas(filtro){
-  const pendientes = listaTareas(filtro).filter(f=>f.estado === 'no');
+  const pendientes = listaTareas(filtro).filter(f=>f.estado === 'no' && (!filtro.periodo || Number(f.periodo)===Number(filtro.periodo)));
   const porEstudiante = {};
   pendientes.forEach(f=>{
     if(!porEstudiante[f.estId]) porEstudiante[f.estId] = {estudiante:f.estudiante, grado:f.grado, filas:[], materias:{}};
@@ -8713,7 +8719,7 @@ function navAllowed(id){
 
 /* Menú agrupado: Gestión y Mensajería y solicitudes se abren y se cierran */
 const NAV_GRUPOS = [
-  {id:'gestion', label:'Gestión', items:['panel','horarioVer','calendario','docentes','seguimiento','accesoEst','personalizar']},
+  {id:'gestion', label:'Gestión', items:['panel','horarioVer','calendario','docentes','seguimiento','personalizar']},
   {id:'mensajeria', label:'Mensajería y solicitudes', items:['averias','mensajes','soporte']}
 ];
 function navGrupoAbierto(g, visibles){
@@ -8728,7 +8734,7 @@ function navGrupoToggle(id){
 }
 function navItemHtml(n, sub){
   const contador = PANELES_NOTIFICABLES.some(p=>p.id===n.id) ? contadorPanelDocente(n.id) : 0;
-  return `<div class="nav-item ${currentView===n.id?'active':''}" ${sub?'style="padding-left:34px"':''} onclick="goTo('${n.id}')"><span class="nav-dot"></span>${esc(navLabel(n))}${contador>0?`<span class="nav-badge">${contador>99?'99+':contador}</span>`:''}</div>`;
+  return `<div class="nav-item ${currentView===n.id?'active':''}" ${sub?'style="padding-left:34px"':''} onclick="goToMenu('${n.id}')"><span class="nav-dot"></span>${esc(navLabel(n))}${contador>0?`<span class="nav-badge">${contador>99?'99+':contador}</span>`:''}</div>`;
 }
 function navListaHtml(nav){
   const hechos = {}, out = [];
@@ -8789,6 +8795,18 @@ function renderLayout(){
   </div>`;
 }
 
+/* Al entrar a un panel desde el menú (o al abrir la plataforma): períodos en el actual y fechas en hoy */
+const PREFS_PERIODO = ['hojaPeriodo','califPeriodo','condPer','asisPer','alertaPeriodo','carPer','carPeriodo','gxPer','matrizPeriodo','califEstPeriodo'];
+const PREFS_PERIODO_BORRAR = ['asisEstPer','tareasEstPeriodo','segPer','cierrePer','tDia','tSemana','rnDia','repPeriodoValor','resPeriodoValor'];
+function reiniciarPeriodosFechas(){
+  try{
+    const p = condPeriodoActual();
+    PREFS_PERIODO.forEach(k=>{ PREFS[k] = p; });
+    PREFS_PERIODO_BORRAR.forEach(k=>{ delete PREFS[k]; });
+    try{ window.localStorage.setItem('prefs_ui', JSON.stringify(PREFS)); }catch(e){}
+  }catch(e){}
+}
+function goToMenu(id){ reiniciarPeriodosFechas(); goTo(id); }
 function goTo(id){
   try{ if(sesionEstudiante && (id==='reportes'||id==='sucesos'||id==='boletas')) estMarcarTipoVisto(id); }catch(e){}
   const _aEditar = (id==='horarios'); if(_aEditar) id = 'horarioVer';
@@ -8820,6 +8838,7 @@ function goTo(id){
    "Volver a Seguimiento" (ese sigue funcionando para ese caso puntual). */
 let historialNav = [];
 function renderView(){
+  if(!window._perReiniciado && typeof DB!=='undefined' && DB && DB.config){ window._perReiniciado = true; reiniciarPeriodosFechas(); }
   const botonVolver = (historialNav.length > 0) ? `
     <div class="btn-row" style="margin-bottom:14px;">
       <button class="btn btn-sm" onclick="volverAtras()">← Volver</button>
@@ -9798,7 +9817,7 @@ function renderLayoutEstudiante(){
           if(n.id==='alertas') contador = contarAlertasEstudiante(est);
           else if(n.id==='mensajes') contador = contarMensajesNoLeidos(est.id);
           else if(n.id==='reportes' || n.id==='sucesos' || n.id==='boletas') contador = estAvisosNuevos(est).filter(a=>a.tipo===n.id).length;
-          return `<div class="nav-item ${currentView===n.id?'active':''}" onclick="goTo('${n.id}')"><span class="nav-dot"></span>${esc(navLabel(n))}${contador>0?`<span class="nav-badge">${contador>99?'99+':contador}</span>`:''}</div>`;
+          return `<div class="nav-item ${currentView===n.id?'active':''}" onclick="goToMenu('${n.id}')"><span class="nav-dot"></span>${esc(navLabel(n))}${contador>0?`<span class="nav-badge">${contador>99?'99+':contador}</span>`:''}</div>`;
         }).join('')}
         <div class="nav-item ${currentView==='soporte'?'active':''}" onclick="goTo('soporte')"><span class="nav-dot"></span>Soporte de la plataforma</div>
       </div>
@@ -9924,7 +9943,7 @@ function renderSincronizacionEstudiante(){
   ${disponibles.length===0
     ? `<div class="card"><p class="empty">Todavía no tienes ningún panel habilitado. Consulta con tu escuela.</p></div>`
     : `${_tarjC}${_tarj}<div class="card"><p class="card-title">Puedes revisar</p>
-        <div class="tag-row">${disponibles.map(n=>{ const c = _nuevos.filter(a=>a.tipo===n.id).length; return `<span class="pill pill-blue" style="cursor:pointer;display:inline-flex;align-items:center;" onclick="goTo('${n.id}')">${esc(navLabel(n))}${c?`<span class="nav-badge" style="margin-left:6px;">${c}</span>`:''}</span>`; }).join('')}</div>
+        <div class="tag-row">${disponibles.map(n=>{ const c = _nuevos.filter(a=>a.tipo===n.id).length; return `<span class="pill pill-blue" style="cursor:pointer;display:inline-flex;align-items:center;" onclick="goToMenu('${n.id}')">${esc(navLabel(n))}${c?`<span class="nav-badge" style="margin-left:6px;">${c}</span>`:''}</span>`; }).join('')}</div>
       </div>`}
   <div class="page-head" style="margin-top:34px;">
     <p class="page-eyebrow">Mi acceso</p>
@@ -10411,36 +10430,39 @@ function renderAlertasEstudiante(est){
       });
     }
   });
-  const materiasDistintas = new Set(pendientes.map(x=>x.materia)).size;
-  const al = nivelAlerta(pendientes.length, materiasDistintas);
   pendientes.sort((a,b)=> (b.fecha||'').localeCompare(a.fecha||''));
-  return `
-  <div class="page-head">
-    <p class="page-eyebrow">Evaluación</p>
-    <h1 class="page-title">Mis alertas de tareas</h1>
-    <p class="page-desc">Tareas y actividades marcadas como "No entregada".</p>
-  </div>
+  const romano = ['','I','II','III','IV'];
+  const perSel = Math.min(4, Math.max(1, Number(getPref('alertaPeriodo',1))||1));
+  const selector = `<div class="filters" style="margin-bottom:12px"><div class="field"><label>Período</label><select onchange="setPref('alertaPeriodo', this.value)">${[1,2,3,4].map(n=>`<option value="${n}" ${n===perSel?'selected':''}>Período ${n}</option>`).join('')}</select></div></div>`;
+  const tarjetas = selector + [perSel].map(p=>{
+    const l = pendientes.filter(x=>x.periodo===p);
+    const al = nivelAlerta(l.length, new Set(l.map(x=>x.materia)).size);
+    return `
   <div class="card">
-    <p class="card-title">Nivel de alerta
+    <p class="card-title">Período ${romano[p]}
       ${al?`<span class="pill ${al.clase}">${esc(al.nombre)}</span>`:`<span class="pill pill-muted">Sin alerta</span>`}
-      <span class="pill pill-muted">${pendientes.length} pendiente(s)</span></p>
-    <div class="table-wrap">
+      <span class="pill pill-muted">${l.length} pendiente(s)</span></p>
+    ${l.length===0?`<p class="empty">No tienes tareas pendientes en este período.</p>`:`<div class="table-wrap">
     <table>
-      <thead><tr><th style="width:96px;">Fecha</th><th>Materia</th><th>Tarea</th><th style="width:70px;">Nota</th><th>Comentarios</th><th style="width:70px;">Período</th></tr></thead>
+      <thead><tr><th style="width:96px;">Fecha</th><th>Materia</th><th>Tarea</th><th style="width:70px;">Nota</th><th>Comentarios</th></tr></thead>
       <tbody>
-        ${pendientes.length===0?`<tr><td colspan="6" class="empty">No tienes tareas pendientes marcadas.</td></tr>`:''}
-        ${pendientes.map(f=>`<tr>
+        ${l.map(f=>`<tr>
           <td class="mono">${esc(f.fecha||'—')}</td>
           <td>${esc(f.materia)}</td>
           <td style="font-size:12.5px;">${esc(f.tarea)}</td>
           <td class="mono">${f.nota!==undefined?f.nota:'—'}</td>
           <td style="font-size:12.5px;">${f.obs?esc(f.obs):'<span class="empty" style="padding:0;">—</span>'}</td>
-          <td class="mono">${f.periodo}</td>
         </tr>`).join('')}
       </tbody>
     </table>
-    </div>
-  </div>`;
+    </div>`}
+  </div>`; }).join('');
+  return `
+  <div class="page-head">
+    <p class="page-eyebrow">Evaluación</p>
+    <h1 class="page-title">Mis alertas de tareas</h1>
+  </div>
+  ${tarjetas}`;
 }
 /* --- Boleta: reutiliza el mismo diseño de boleta de docentes, en modo solo-lectura forzado --- */
 function renderBoletasEstudiante_(est){
@@ -14817,7 +14839,7 @@ function renderInicioMosaico(){
   const saludo = hora<12 ? 'Buenos días' : (hora<19 ? 'Buenas tardes' : 'Buenas noches');
   const tiles = navOrden(NAV_ITEMS.filter(n=>n.id!=='panel' && !(n.id==='seguimiento' && !verSeguimientoTodos(currentUser)) && navAllowed(n.id))).map(n=>{
     const c = PANELES_NOTIFICABLES.some(p=>p.id===n.id) ? contadorPanelDocente(n.id) : 0;
-    return `<div class="im-tile" onclick="goTo('${n.id}')">${c>0?`<i>${c>99?'99+':c}</i>`:''}<u>${INICIO_ICONOS[n.id]||'•'}</u><span>${esc(navLabel(n))}</span></div>`;
+    return `<div class="im-tile" onclick="goToMenu('${n.id}')">${c>0?`<i>${c>99?'99+':c}</i>`:''}<u>${INICIO_ICONOS[n.id]||'•'}</u><span>${esc(navLabel(n))}</span></div>`;
   }).join('') + (currentUser && !sesionEstudiante ? `<div class="im-tile" onclick="goTo('horarioVer')"><u>🗓</u><span>Horarios</span></div>` : '');
   return `<div class="inicio-mosaico">
     <div class="im-top">
@@ -16505,7 +16527,7 @@ function renderPanel(){
   }else if(tab==='aulas') cuerpo = aulas + asigs + renderVistaEstudianteCard();
   else if(tab==='seguridad') cuerpo = adm ? (renderControlPausa() + renderVerAvisoCard() + renderCierreRecCard() + renderCopiasSeguridad() + renderSeguridadAcceso() + renderRegistroTerminos() + renderRegistroAccesos()) : renderCierreRecCard();
   else if(tab==='vista') cuerpo = renderVistaPrevia() + renderVistaEstudianteCard();
-  else if(tab==='estudiantes') cuerpo = stats + renderEstudiantes() + renderPromedios();
+  else if(tab==='estudiantes') cuerpo = ((tieneAlcanceTotal(currentUser) && !esRegAcademico(currentUser) && !sesionEstudiante) ? '<div class="filters" style="margin-bottom:12px"><button class="btn btn-primary" onclick="goTo(\'accesoEst\')">Qué ven los estudiantes</button></div>' : '') + stats + renderEstudiantes() + renderPromedios();
   else if(tab==='cuenta') cuerpo = renderTarjetaClave();
   else cuerpo = renderSincronizacion(true);
   const nom = saludoNombre(currentUser.nombre);
@@ -19824,7 +19846,7 @@ function quitarClave(id){
 }
 
 function renderTareas(){
-  const pestana = getPref('tareaTab','registro');
+  const pestana = (function(){ const t = getPref('tareaTab','alertas'); return t==='registro' ? 'alertas' : t; })();
   const gradosVisibles = misGrados(currentUser);
   const filtro = {
     grado: getPref('tGrado',''),
@@ -19832,7 +19854,7 @@ function renderTareas(){
     estado: getPref('tEstado',''),
     periodo: getPref('tPeriodo',''),
     asigId: getPref('tAsig',''),
-    semana: getPref('tSemana','actual'),
+    semana: getPref('tSemana', pestana==='alertas' ? '' : 'actual'),
     dia: getPref('tDia','')
   };
   const estudiantesFiltro = DB.estudiantes
@@ -19952,18 +19974,19 @@ function renderTareas(){
       </div>
     </div>`;
   }else{
+    const perAl = Math.min(4, Math.max(1, Number(getPref('alertaPeriodo',1))||1));
     const alertas = calcularAlertas({grado:filtro.grado, estudiante:filtro.estudiante,
-      asigId:filtro.asigId, semana:filtro.semana, dia:filtro.dia});
+      asigId:filtro.asigId, semana:filtro.semana, dia:filtro.dia, periodo:perAl});
     const conteo = {roja:0, naranja:0, amarilla:0};
     alertas.forEach(a=>conteo[a.alerta.nivel]++);
     contenido = `
-    ${buscador}
+    ${buscador.replace('<div class="filters">', '<div class="filters"><div class="field"><label>Período</label><select onchange="setPref(\'alertaPeriodo\', this.value)">'+[1,2,3,4].map(n=>'<option value="'+n+'"'+(n===perAl?' selected':'')+'>Período '+n+'</option>').join('')+'</select></div>')}
     <div class="grid grid-3" style="margin-bottom:18px;">
       <div class="stat alerta-amarilla"><p class="stat-label">Alerta amarilla · 2 pendientes</p><p class="stat-value">${conteo.amarilla}</p></div>
       <div class="stat alerta-naranja"><p class="stat-label">Alerta naranja · 3 en 3 materias</p><p class="stat-value">${conteo.naranja}</p></div>
       <div class="stat alerta-roja"><p class="stat-label">Alerta roja · 4 o más, o 3 concentradas</p><p class="stat-value">${conteo.roja}</p></div>
     </div>
-    ${alertas.length===0?`<div class="card"><p class="empty">Ningún estudiante alcanza el umbral de alerta. Se necesitan al menos 2 tareas marcadas como "No entregada".</p></div>`:''}
+    ${alertas.length===0?`<div class="card"><p class="empty">Ningún estudiante alcanza el umbral de alerta en este período. Se necesitan al menos 2 tareas marcadas como "No entregada".</p></div>`:''}
     ${alertas.map(a=>`
       <div class="card ${a.alerta.clase}">
         <p class="card-title">
@@ -19999,7 +20022,6 @@ function renderTareas(){
 
   </div>
   <div class="period-tabs">
-    <div class="period-tab ${pestana==='registro'?'active':''}" onclick="setPref('tareaTab','registro')">Registro</div>
     <div class="period-tab ${pestana==='alertas'?'active':''}" onclick="setPref('tareaTab','alertas')">Alertas</div>
     <div class="period-tab ${pestana==='cartas'?'active':''}" onclick="setPref('tareaTab','cartas')">Cartas de recuperación</div>
     <div class="period-tab ${pestana==='guias'?'active':''}" onclick="setPref('tareaTab','guias')">Guía extraordinaria</div>
@@ -22838,6 +22860,7 @@ let ultimoRegistroHoja = '';
 function editarFilaHoja(i, campo, valor){
   const {grado, asigId, periodo} = hojaActual();
   const marca = grado + '|' + asigId + '|' + periodo;
+  if(campo==='fecha' && valor && !fechaSana(valor)){ showToast('Fecha no válida. Escribe el año completo, por ejemplo 2026.'); valor=''; }
   mutarHoja(grado, asigId, periodo, h=>{ if(h.filas[i]) h.filas[i][campo] = valor; });
   render();
 }
@@ -22921,6 +22944,7 @@ function cambiarTipoFila(i){
 }
 function editarExamen(campo, valor){
   const {grado, asigId, periodo} = hojaActual();
+  if(campo==='fecha' && valor && !fechaSana(valor)){ showToast('Fecha no válida. Escribe el año completo, por ejemplo 2026.'); valor=''; }
   mutarHoja(grado, asigId, periodo, h=>{ h.examen = h.examen || {}; h.examen[campo] = valor; });
   if(campo === 'texto') guardarHojaCfg(c=>{ c.textoExamenes = valor; });   // queda por defecto
   render();
