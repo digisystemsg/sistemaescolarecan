@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-28-0440">
+<meta name="app-version" content="2026-12-28-0460">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1226,7 +1226,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-28-0440';
+const APP_VERSION = '2026-12-28-0460';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -7983,7 +7983,7 @@ function asisPendientesHtml(){
 /* ---- Asistencia: Retiros temprano ----
    DB.asistencia.retiros = { id: {id, grado, estId, fecha:'AAAA-MM-DD', hora:'HH:MM', obs} }
    Lo que pierde sale de DB.horarios[grado][díaDeSemana 1..5] = [{ini:'07:40', fin:'08:20', materia:'MATH', tipo:'clase'|'receso'|'almuerzo'}]
-   (el panel "Horarios por grados" llegará después; mientras no haya horario, solo se guarda el retiro). */
+   (el Horarios → Por aula llegará después; mientras no haya horario, solo se guarda el retiro). */
 /* ============================= HORARIOS POR GRADOS =============================
    DB.asistencia.horarios[grado] = [ {id, desde:'AAAA-MM-DD', filas:[{ini:'07:40', fin:'08:20', c:{1:'MATH',2:'MATH',...5:''}}]} ]
    Cada cambio de horario es una versión nueva con su fecha; las anteriores no se borran. */
@@ -8087,15 +8087,17 @@ function asisHorPegarAplicar(g, vid){
   viewState.horPegar = false; showToast('Horario pegado.'); render();
 }
 const ASIS_DIAS5 = ['LUNES','MARTES','MIÉRCOLES','JUEVES','VIERNES'];
-function renderHorarios(){
+function renderHorarios(embebido){
   if(!asisPuede()) return renderNoAccess();
   const gs = DB.config.grados || [];
-  const head = `<div class="page-head"><p class="page-eyebrow">Planificación</p><h1 class="page-title">Horarios por grados <span class="as-lock">🔒 solo Mantenimiento</span></h1>
+  const head = embebido
+    ? `<p class="nota-chica" style="margin:0 0 10px">Cada vez que el horario cambie, crea uno nuevo con su fecha. Los anteriores se conservan.</p>`
+    : `<div class="page-head"><p class="page-eyebrow">Planificación</p><h1 class="page-title">Horarios por grados <span class="as-lock">🔒 solo Mantenimiento</span></h1>
     <p class="page-desc">Cada vez que el horario cambie, crea uno nuevo con su fecha. Los anteriores se conservan.</p>
     <div class="btn-row" style="margin-top:8px"><button class="btn btn-primary" onclick="hrUploadAbrir()">Subir horario de una maestra</button><button class="btn" onclick="goTo('horarioVer')">Ver el panel de horarios</button></div></div>${hrUploadModal()}`;
   if(!gs.length) return head + `<div class="card"><p class="empty">Todavía no hay grados creados.</p></div>`;
   const g = asisHorGrado(), vs = asisVersiones(g), ver = asisHorVersion(g), hoyV = asisVersionPara(g, asisHoyLocal());
-  const filtro = `<div class="filters"><div class="field"><label>Aula</label><select onchange="viewState.horGrado=this.value; viewState.horVer=''; render();">${gs.map(x=>`<option ${x===g?'selected':''}>${esc(x)}</option>`).join('')}</select></div></div>`;
+  const filtro = embebido ? '' : `<div class="filters"><div class="field"><label>Aula</label><select onchange="viewState.horGrado=this.value; viewState.horVer=''; render();">${gs.map(x=>`<option ${x===g?'selected':''}>${esc(x)}</option>`).join('')}</select></div></div>`;
   const chip = (t,on,click)=>`<button class="btn btn-sm ${on?'btn-primary':''}" style="border-radius:999px;margin:0 6px 6px 0" onclick="${click}">${t}</button>`;
   const chips = vs.map((v,i)=>chip('Horario '+(i+1)+' · desde '+asisFechaCorta(v.desde)+(hoyV&&hoyV.id===v.id?' · vigente hoy':''), ver&&ver.id===v.id, `viewState.horVer='${v.id}'; render();`)).join('') + chip('+ Nuevo horario', false, `asisHorNuevo('${esc(g)}')`);
   if(!ver) return head + filtro + `<div class="card"><p class="empty">Este grado todavía no tiene horario.</p><div class="btn-row"><button class="btn btn-primary" onclick="asisHorNuevo('${esc(g)}')">Crear el primer horario</button></div></div>${asisAsignacionHtml()}`;
@@ -8216,7 +8218,7 @@ function asisPierdeCaja(g, f, hora){
   const base = 'background:#F3F6FC;border:1px solid #DCE5F5;border-radius:14px;padding:14px 16px;margin-bottom:12px';
   if(!hora) return `<div style="${base}"><div style="font-weight:700;color:#12306E;margin-bottom:4px">Lo que pierde</div><p class="nota-chica" style="margin:0">Pon la hora de salida para ver lo que pierde según el horario del grado.</p></div>`;
   const pr = asisPierde(g, f, hora);
-  if(pr===null) return `<div style="${base}"><div style="font-weight:700;color:#12306E;margin-bottom:4px">Lo que pierde</div><p class="nota-chica" style="margin:0">Todavía no hay horario de este grado para ese día. Cuando exista el panel “Horarios por grados”, aquí saldrá solo lo que pierde. Por ahora se guarda el retiro con su fecha y hora.</p></div>`;
+  if(pr===null) return `<div style="${base}"><div style="font-weight:700;color:#12306E;margin-bottom:4px">Lo que pierde</div><p class="nota-chica" style="margin:0">Todavía no hay horario de este grado para ese día. Cuando exista el Horarios → Por aula, aquí saldrá solo lo que pierde. Por ahora se guarda el retiro con su fecha y hora.</p></div>`;
   if(!pr.length) return `<div style="${base}"><div style="font-weight:700;color:#12306E">No pierde ninguna clase a esa hora.</div></div>`;
   return `<div style="${base}"><div style="font-weight:700;color:#12306E;margin-bottom:6px">Lo que pierde (según el horario del grado)</div>${pr.map(x=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px dashed #E1E8F5;font-size:15px"><span>${esc(x.materia)}${x.maestra?` <span style="color:#6B7A99;font-size:13px">· ${esc(x.maestra)}</span>`:''}</span><b style="color:#B5445A">${asisTextoPierde(x)}</b></div>`).join('')}</div>`;
 }
@@ -8718,6 +8720,7 @@ function renderLayout(){
 }
 
 function goTo(id){
+  const _aEditar = (id==='horarios'); if(_aEditar) id = 'horarioVer';
   // Si veníamos de un panel de guardado manual (Hojas/Calificaciones) con
   // cambios sin guardar, los mandamos solos antes de salir — para que
   // nunca se pierdan por olvidarse de presionar "Guardar cambios".
@@ -8734,7 +8737,7 @@ function goTo(id){
   volverDesdeSeguimiento = null;
   if(id==='asistencia'){ try{ asisAbrirHoy(); }catch(e){} }
   try{ if(currentUser) delete _ctxUlt[currentUser.id+'|'+id]; }catch(e){}
-  currentView = id; viewState = {}; render();
+  currentView = id; viewState = {}; if(_aEditar){ viewState.hvTab = 'aula'; viewState.hvEditar = true; } render();
   bitNavegacion(id);
   guardarSesion();
   pullCambios(true); // al cambiar de sección se traen los cambios de otros docentes
@@ -13476,7 +13479,7 @@ function renderInicioMosaico(){
   const tiles = navOrden(NAV_ITEMS.filter(n=>n.id!=='panel' && !(n.id==='seguimiento' && !verSeguimientoTodos(currentUser)) && navAllowed(n.id))).map(n=>{
     const c = PANELES_NOTIFICABLES.some(p=>p.id===n.id) ? contadorPanelDocente(n.id) : 0;
     return `<div class="im-tile" onclick="goTo('${n.id}')">${c>0?`<i>${c>99?'99+':c}</i>`:''}<u>${INICIO_ICONOS[n.id]||'•'}</u><span>${esc(navLabel(n))}</span></div>`;
-  }).join('') + (currentUser && !sesionEstudiante ? `<div class="im-tile" onclick="goTo('${isAdmin(currentUser)&&asisPuede()?'horarios':'horarioVer'}')"><u>🗓</u><span>Horarios por grados</span></div>` : '');
+  }).join('') + (currentUser && !sesionEstudiante ? `<div class="im-tile" onclick="goTo('horarioVer')"><u>🗓</u><span>Horarios</span></div>` : '');
   return `<div class="inicio-mosaico">
     <div class="im-top">
       <div class="im-logo">${aj.logo?`<img src="${aj.logo}" alt="Logo">`:'<span style="font-weight:800;color:#12306E">ECAN</span>'}</div>
@@ -14880,7 +14883,7 @@ function renderHorariosCard(){
 function horVerGrado(){
   const el = document.getElementById('hv_g'); const g = el ? el.value : '';
   if(!g){ showToast('Todavía no hay grados.'); return; }
-  if(isAdmin(currentUser) && asisPuede()){ goTo('horarios'); viewState.horGrado = g; render(); return; }
+  if(isAdmin(currentUser) && asisPuede()){ goTo('horarios'); viewState.hvGrado = g; render(); return; }   /* abre Horarios → Por aula, en edición */
   goTo('horarioVer'); viewState.hvModo = 'grado'; viewState.hvGrado = g; render();
 }
 function horVerDocente(){
@@ -14897,7 +14900,7 @@ function horCoincide(maestra, nombre){
 function hvTabSet(t){ viewState.hvTab = t; viewState.hvSem = ''; viewState.hvMes = ''; if(t==='cubrir') viewState.cvVisto = 0; render(); }
 /* ---- Orientaciones: de 1 a 3 grados por docente (solo acceso total) ---- */
 function orPuedeEditar(){ return !!currentUser && !sesionEstudiante && tieneAlcanceTotal(currentUser) && !esRegAcademico(currentUser); }
-function orDocentes(){ return hrDocentes().filter(d=>!/^\s*direcci[oó]n\s*$/i.test(String(d.nombre||''))); }   // la cuenta "Dirección" no lleva orientaciones
+function orDocentes(){ return hrDocentes().filter(d=>!/direcci[oó]n/i.test(String(d.nombre||'')+' '+String(d.nombreDocente||'')) && d.tipo!=='propietaria' && d.tipo!=='propietario'); }   // la cuenta "Dirección" no lleva orientaciones
 function orElegirDoc(id){ viewState.orDoc = id; render(); }
 function orToggle(id, g){
   if(!orPuedeEditar()) return;
@@ -14948,7 +14951,7 @@ function renderHorarioVer(){
   let tab = viewState.hvTab || 'mi'; if((tab==='doc'||tab==='ori'||tab==='cubrir') && !total) tab = 'mi';
   const pend = cvPendientesMios();
   const tabs = [['mi','Mi horario'],['aula','Por aula']].concat(total ? [['doc','Por docente'],['ori','Orientaciones'],['cubrir','Cubrir horario'+(pend?' ('+pend+')':'')]] : []);
-  const barra = '<div class="btn-row" style="margin:0 0 12px">'+tabs.map(t=>'<button id="hv_tab_'+t[0]+'" class="btn '+(tab===t[0]?'btn-primary':'')+'" style="border-radius:999px" onclick="hvTabSet(\''+t[0]+'\')">'+esc(t[1])+'</button>').join('')+(asisPuede()?'<button class="btn" style="margin-left:auto" onclick="goTo(\'horarios\')">Editar o subir horarios</button>':'')+'</div>';
+  const barra = '<div class="btn-row" style="margin:0 0 12px">'+tabs.map(t=>'<button id="hv_tab_'+t[0]+'" class="btn '+(tab===t[0]?'btn-primary':'')+'" style="border-radius:999px" onclick="hvTabSet(\''+t[0]+'\')">'+esc(t[1])+'</button>').join('')+''+'</div>';
   let cuerpo = '', titulo = 'Horarios', selBarra = '';
   if(tab==='mi'){
     titulo = 'Mi horario · '+currentUser.nombre;
@@ -14957,7 +14960,8 @@ function renderHorarioVer(){
     const g = (viewState.hvGrado && gs.includes(viewState.hvGrado)) ? viewState.hvGrado : (orientacionesDe(currentUser)[0] || misGrados(currentUser)[0] || gs[0] || '');
     titulo = 'Horario de '+g;
     selBarra = '<select onchange="viewState.hvGrado=this.value; render();" style="width:auto;margin-left:8px">'+gs.map(x=>'<option '+(x===g?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select>';
-    cuerpo = (g?hrGridAula(g):'<div class="card"><p class="empty">Todavía no hay aulas.</p></div>');
+    if(g && viewState.hvEditar && asisPuede()){ viewState.horGrado = g; cuerpo = renderHorarios(true); }
+    else cuerpo = (g?hrGridAula(g):'<div class="card"><p class="empty">Todavía no hay aulas.</p></div>');
   } else if(tab==='doc'){
     const docs = hrDocentes(); const id = viewState.hvDoc && docs.some(d=>d.id===viewState.hvDoc) ? viewState.hvDoc : (docs[0]||{}).id;
     titulo = 'Horario de '+(id?hrNombreDoc(id):'docente');
@@ -14971,7 +14975,12 @@ function renderHorarioVer(){
     cuerpo = renderCubrirTab();
   }
   const verHorario = (tab==='mi'||tab==='aula'||tab==='doc');
-  const barraF = barra.replace('<div class="btn-row" style="margin:0 0 12px">','<div class="btn-row" style="margin:0 0 '+(verHorario?'8':'12')+'px;align-items:center">').replace('<button class="btn" style="margin-left:auto"', selBarra+'<button class="btn" style="margin-left:auto"');
+  if(asisPuede() && (tab==='doc' || tab==='aula')) cuerpo += hrUploadModal();
+  let _btnEd = '';
+  if(asisPuede() && tab==='aula') _btnEd = viewState.hvEditar ? '<button class="btn btn-primary" style="margin-left:auto" onclick="viewState.hvEditar=false; render();">Listo, ver horario</button>' : '<button class="btn" style="margin-left:auto" onclick="viewState.hvEditar=true; render();">Editar horario</button><button class="btn" onclick="hrUploadAbrir()">Subir horario</button>';
+  if(asisPuede() && tab==='doc') _btnEd = '<button class="btn" style="margin-left:auto" onclick="hrUploadAbrir()">Subir horario de una maestra</button>';
+  const barra2 = barra.replace(/<\/div>$/, _btnEd+'</div>');
+  const barraF = barra2.replace('<div class="btn-row" style="margin:0 0 12px">','<div class="btn-row" style="margin:0 0 '+(verHorario?'8':'12')+'px;align-items:center">').replace('<button class="btn" style="margin-left:auto"', selBarra+'<button class="btn" style="margin-left:auto"');
   const barraG = (selBarra && barraF.indexOf(selBarra)<0) ? barraF.replace('</div>', selBarra+'</div>') : barraF;
   return '<div class="page-head"'+(verHorario?' style="margin-bottom:10px;min-height:64px;padding-bottom:8px"':'')+'>'+(verHorario?'':'<p class="page-eyebrow">Horarios</p>')+'<h1 class="page-title"'+(verHorario?' style="margin-bottom:0"':'')+'>'+esc(titulo)+'</h1>'+(verHorario?'':'<p class="page-desc">'+((tab==='ori' ? '' : tab==='cubrir' ? (cvPuedeEditar() ? 'Elige quién falta y quién cubre cada clase. Recomiendo a quienes tienen hora administrativa a esa hora.' : 'Aquí ves si tu horario cambió por cubrir a una compañera, o si te cubrieron.') : 'Horario vigente. Solo lectura.'))+'</p>')+'</div>'+barraG+cuerpo+(tab==='aula'?hrDescModalHtml():'');
 }
@@ -23517,7 +23526,7 @@ function cpControlFecha(){
 const CP_LEYENDA = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${cpChip('Ausente sin justificación','A')}${cpChip('Ausente justificado','J')}${cpChip('Retiro temprano','R')}</div>`;
 function cpAvisos(res, rg){
   const a = [];
-  if(res.sinHorario) a.push(`En ${res.sinHorario} día(s) no hay horario cargado para este grado (panel "Horarios por grados"); esos días no se cuentan.`);
+  if(res.sinHorario) a.push(`En ${res.sinHorario} día(s) no hay horario cargado para este grado (Horarios → Por aula → Editar horario); esos días no se cuentan.`);
   if(res.sinLista) a.push(`En ${res.sinLista} día(s) de clase todavía no se tomó la lista; esos días no se cuentan.`);
   return a.map(x=>`<div style="margin:10px 0 0;padding:10px 12px;background:#FFF8EA;border:1px dashed #E0B15A;border-radius:10px;font-size:13px;color:#7A5A12">${x}</div>`).join('');
 }
@@ -23530,7 +23539,7 @@ function asisClasesHtml(){
     <div class="field"><label>Estudiante</label><select style="min-width:230px" onchange="cpSet('cpEst', this.value)"><option value="">Todo el grado</option>${ests.map(e=>`<option value="${e.id}" ${e.id===estId?'selected':''}>${esc(asisNombre(e))}</option>`).join('')}</select></div>
     <div class="field"><label>Ver por</label>${cpSeg()}</div>${cpControlFecha()}</div></div>`;
   if(rg.sinPer) return filtros + `<div class="card"><p class="empty">Dirección todavía no configuró las fechas de este período.</p></div>`;
-  if(!asisVersiones(grado).length) return filtros + `<div class="card"><p class="empty">Este grado todavía no tiene horario. Cárgalo en “Horarios por grados” y aquí aparecerán las clases recibidas y perdidas.</p></div>`;
+  if(!asisVersiones(grado).length) return filtros + `<div class="card"><p class="empty">Este grado todavía no tiene horario. Cárgalo en Horarios → Por aula → “Editar horario” y aquí aparecerán las clases recibidas y perdidas.</p></div>`;
   return filtros + (estId ? cpEstudianteHtml(grado, estId, ests, rg) : cpGradoHtml(grado, ests, rg));
 }
 function cpEstudianteHtml(grado, estId, ests, rg){
