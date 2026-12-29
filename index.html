@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SISTEMA ESCOLAR</title>
-<meta name="app-version" content="2026-12-29-0050">
+<meta name="app-version" content="2026-12-29-0070">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="icon" id="favicon" href="data:,">
@@ -1228,7 +1228,7 @@ if('serviceWorker' in navigator){
    Cada entrega lleva un número de versión. Al abrir la plataforma (y cada cierto rato, o al volver a la
    pestaña) se compara con la versión publicada; si es distinta, aparece un aviso discreto abajo.
    Si es la misma, no pasa nada. Súbele el número cada vez que se publique una actualización. */
-const APP_VERSION = '2026-12-29-0050';
+const APP_VERSION = '2026-12-29-0070';
 /* Ahorrar datos: con datos móviles o señal débil la plataforma pregunta menos seguido por cambios de otras personas.
    'auto' = se activa sola si el teléfono dice que está en datos móviles / conexión lenta / modo ahorro. */
 function ahorroActivo(){
@@ -15644,7 +15644,7 @@ function hrTablaFilas(cols, pantalla, k){
 /* PDF del horario semanal (docente o aula): misma tabla y diseño, con membrete */
 const HR_PDF_CSS = '@page{size:letter landscape;margin:10mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,sans-serif;color:#111;font-size:10pt;margin:0}.band{background:#14284B;color:#fff;text-align:center;padding:8px;border-bottom:4px solid #C8102E;margin-bottom:8px;font-size:10pt}.band b{font-size:15pt;display:block}'
    +'table{width:100%;border-collapse:collapse;table-layout:fixed}th{background:#14284B;color:#fff;border:1px solid #14284B;border-bottom:3px solid #C8102E;padding:5px 2px;font-size:10pt}td{border:1px solid #999;border-left:2px solid #14284B;border-right:2px solid #14284B;text-align:center;vertical-align:middle;font-size:7.5pt;line-height:1.2;padding:1px 3px;overflow:hidden;color:#14284B}'
-   +'td.nar{background:#FFF8EF}td.hh{border-left:2px solid #14284B;width:62px;font-weight:bold;color:#111;font-size:7.5pt;white-space:nowrap}td.rc{background:#FEF1F2;color:#C8102E}td.ad{color:#555;font-style:italic;border-top-style:dashed;border-bottom-style:dashed}table{border-bottom:2px solid #14284B}td b{color:#111}td.rc b{color:#C8102E}td.ad b{color:#555}hr{border:0;border-top:1px dashed #999;margin:2px 0}tr{page-break-inside:avoid}'
+   +'td.nar{background:#FFF8EF}td.hh{border-left:2px solid #14284B;width:62px;font-weight:bold;color:#111;font-size:7.5pt;white-space:nowrap}td.rc{background:#FEF1F2;color:#C8102E}td.ad{background:#EEF4FC;color:#555;font-style:italic;border-top-style:dashed;border-bottom-style:dashed}table{border-bottom:2px solid #14284B}td b{color:#111}td.rc b{color:#C8102E}td.ad b{color:#555}hr{border:0;border-top:1px dashed #999;margin:2px 0}tr{page-break-inside:avoid}'
    +'.mband{background:#14284B;display:flex;align-items:center;gap:14px;padding:6px 0 6px 14px;height:19mm;position:relative}.mlg{height:15mm;width:15mm;border-radius:50%;background:#fff;object-fit:contain}.mnm{font:800 12pt Arial,Helvetica,sans-serif;color:#fff;letter-spacing:.3px;line-height:1.25}.mtab{position:absolute;right:0;top:4mm;bottom:4mm;background:#C8102E;color:#fff;font:700 10.5pt Arial,Helvetica,sans-serif;padding:0 7mm 0 12mm;display:flex;flex-direction:column;justify-content:center;align-items:center;clip-path:polygon(5mm 0,100% 0,100% 100%,0 100%);line-height:1.3}.mtab span{font-weight:400;font-size:8.5pt}.mred{height:1.2mm;background:#C8102E;margin-bottom:4mm}'
    +'@media screen{body{padding:20px 14px;box-sizing:border-box;background:#fff;max-width:1240px;margin:0 auto}.pg{margin-bottom:36px;padding-bottom:28px;border-bottom:1px dashed #BBB}}';
 /* ---- Descargar en color o en blanco y negro ---- */
@@ -16462,7 +16462,7 @@ function renderHorarioVer(){
   const barra2 = barra.replace(/<\/div>$/, _btnEd+'</div>');
   const barraF = barra2.replace('<div class="btn-row" style="margin:0 0 12px">','<div class="btn-row" style="margin:0 0 '+(verHorario?'8':'12')+'px;align-items:center">').replace('<button class="btn" style="margin-left:auto"', selBarra+'<button class="btn" style="margin-left:auto"');
   const barraG = (selBarra && barraF.indexOf(selBarra)<0) ? barraF.replace('</div>', selBarra+'</div>') : barraF;
-  return '<div class="page-head"'+(verHorario?' style="margin-bottom:10px;min-height:64px;padding-bottom:8px"':'')+'>'+(verHorario?'':'<p class="page-eyebrow">Horarios</p>')+'<h1 class="page-title"'+(verHorario?' style="margin-bottom:0"':'')+'>'+esc(titulo)+'</h1>'+(verHorario?'':'<p class="page-desc">'+((tab==='ori' ? '' : tab==='cubrir' ? (cvPuedeEditar() ? 'Elige quién falta y quién cubre cada clase. Recomiendo a quienes tienen hora administrativa a esa hora.' : 'Aquí ves si tu horario cambió por cubrir a una compañera, o si te cubrieron.') : 'Horario vigente. Solo lectura.'))+'</p>')+'</div>'+barraG+cuerpo+(tab==='aula'?hrDescModalHtml():'');
+  return '<div class="page-head"'+(verHorario?' style="margin-bottom:10px;min-height:64px;padding-bottom:8px;background-size:60px 60px"':'')+'>'+(verHorario?'':'<p class="page-eyebrow">Horarios</p>')+'<h1 class="page-title"'+(verHorario?' style="margin-bottom:0"':'')+'>'+esc(titulo)+'</h1>'+(verHorario?'':'<p class="page-desc">'+((tab==='ori' ? '' : tab==='cubrir' ? (cvPuedeEditar() ? 'Elige quién falta y quién cubre cada clase. Recomiendo a quienes tienen hora administrativa a esa hora.' : 'Aquí ves si tu horario cambió por cubrir a una compañera, o si te cubrieron.') : 'Horario vigente. Solo lectura.'))+'</p>')+'</div>'+barraG+cuerpo+(tab==='aula'?hrDescModalHtml():'');
 }
 /* ---- Panel principal ---- */
 function renderPanel(){
